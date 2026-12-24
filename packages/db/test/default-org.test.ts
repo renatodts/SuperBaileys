@@ -1,16 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import {
-  createAgency,
-  freeSlug,
-  insertCompany,
-  listAgencies,
-  listCompanies,
-  manageCtx,
-  managerOf,
-  slugOf,
-} from '../src/accounts.js';
+import { insertCompany, LATER_AGENCY, listCompanies } from '../src/accounts.js';
 import { loadAccess } from '../src/auth.js';
 import { completeSetup } from '../src/bootstrap.js';
 import { createDb, type DbHandle } from '../src/client.js';
@@ -21,13 +12,12 @@ import {
   auditLog,
   companies,
   companyMembers,
-  invitations,
   users,
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createTestDatabase, type TestDatabase } from './helpers.js';
 
-// 45-default-org: the installation's default agency and company. Each test gets a fresh database.
+// 45-default-org: the installation's default company, and what older migrations marked. Each test gets a fresh database.
 
 let tdb: TestDatabase | undefined;
 let owner: DbHandle;
@@ -93,53 +83,24 @@ const flags = async () => ({
   companies: (await owner.db.select().from(companies)).map((c) => [c.name, c.isDefault]).sort(),
 });
 
-describe('setup creates the default agency and company (criteria 1-4)', () => {
-  it('creates the super-admin, master of the default agency and admin of its default company', async () => {
+describe('setup creates the default company (criteria 1-4)', () => {
+  it('creates the super-admin, an admin of the default company', async () => {
     const r = await setup();
     expect(r.status).toBe('created');
     if (r.status !== 'created') return;
-    const [a] = await owner.db.select().from(agencies);
-    expect(a).toMatchObject({ name: 'Riviera Ltda', slug: 'riviera-ltda', isDefault: true });
-    expect(r.agencyId).toBe(a?.id);
+    // for v0.1.0 alone: no default, and no master
+    const as = await owner.db.select().from(agencies);
+    expect(as).toMatchObject([{ id: LATER_AGENCY, isDefault: false, status: 'active' }]);
+    expect(await owner.db.select().from(agencyMembers)).toHaveLength(0);
     const cs = await owner.db.select().from(companies);
-    expect(cs).toHaveLength(1);
-    expect(cs[0]).toMatchObject({ name: 'Riviera Ltda', isDefault: true, agencyId: a?.id });
-    const masters = await owner.db.select().from(agencyMembers);
-    expect(masters.map((m) => m.userId)).toEqual([r.userId]);
+    expect(cs).toMatchObject([{ name: 'Riviera Ltda', isDefault: true, agencyId: LATER_AGENCY }]);
     const members = await owner.db.select().from(companyMembers);
     expect(members.map((m) => [m.userId, m.role])).toEqual([[r.userId, 'admin']]);
     const actions = (await owner.db.select().from(auditLog)).map((l) => l.action).sort();
-    expect(actions).toEqual(
-      [
-        'agency.created',
-        'company.created',
-        'master.added',
-        'member.role_changed',
-        'setup.completed',
-      ].sort(),
-    );
-    // criterion 4: the session's agency is the default one, with its company
-    const access = await loadAccess(app.db, r.userId, r.agencyId);
-    expect(access.activeAgencyId).toBe(a?.id);
-    expect(access.isMaster).toBe(true);
-    expect(access.companies.map((c) => c.name)).toEqual(['Riviera Ltda']);
-  });
-
-  it('derives the slug: too short gives the default one, a taken slug gets a suffix', async () => {
-    expect(slugOf('!!')).toBe('principal');
-    expect(slugOf('Ação & Cia')).toBe('acao-cia');
-    await owner.db.insert(agencies).values([
-      { name: 'Old', slug: 'riviera-ltda' },
-      { name: 'Old2', slug: 'riviera-ltda-2' },
-      { name: 'Other', slug: 'other' },
-    ]);
-    expect(await freeSlug(owner.db, 'riviera-ltda')).toBe('riviera-ltda-3');
-    expect(await freeSlug(owner.db, 'fresh')).toBe('fresh');
-    // three agencies, none default: setup creates its own with a free slug
-    const r = await setup();
-    expect(r.status).toBe('created');
-    const [d] = await owner.db.select().from(agencies).where(eq(agencies.isDefault, true));
-    expect(d?.slug).toBe('riviera-ltda-3');
+    expect(actions).toEqual(['company.created', 'member.role_changed', 'setup.completed']);
+    // criterion 4: the session opens on it
+    const access = await loadAccess(app.db, r.userId);
+    expect(access.companies.map((c) => [c.name, c.role])).toEqual([['Riviera Ltda', 'admin']]);
   });
 
   it('refuses a blank company name and creates nothing', async () => {
@@ -182,42 +143,23 @@ describe('setup creates the default agency and company (criteria 1-4)', () => {
   });
 });
 
-describe('setup on an install whose agencies came first (criterion 5)', () => {
-  it('joins the default agency and its default company, creating nothing', async () => {
-    const [a] = await owner.db
-      .insert(agencies)
-      .values({ name: 'Cliente', slug: 'cliente' })
-      .returning();
-    if (!a) throw new Error('seed');
-    await owner.db.insert(companies).values({ agencyId: a.id, name: 'Loja' });
-    await markDefaults();
-    const r = await setup();
-    expect(r.status).toBe('created');
-    if (r.status !== 'created') return;
-    expect(r.agencyId).toBe(a.id);
-    expect(await owner.db.select().from(agencies)).toHaveLength(1);
-    expect(await owner.db.select().from(companies)).toHaveLength(1);
-    const members = await owner.db.select().from(companyMembers);
-    expect(members.map((m) => [m.userId, m.role])).toEqual([[r.userId, 'admin']]);
-    expect((await owner.db.select().from(agencyMembers)).map((m) => m.userId)).toEqual([r.userId]);
-  });
-
-  it('joins a default agency with no default company as master only', async () => {
+describe('setup on an install whose companies came first (criterion 5)', () => {
+  it('joins the default company, creating nothing', async () => {
     const [a] = await owner.db
       .insert(agencies)
       .values({ name: 'Cliente', slug: 'cliente' })
       .returning();
     if (!a) throw new Error('seed');
     await owner.db.insert(companies).values([
-      { agencyId: a.id, name: 'L1' },
-      { agencyId: a.id, name: 'L2' },
+      { agencyId: a.id, name: 'Antiga', createdAt: new Date(0) },
+      { agencyId: a.id, name: 'Loja', isDefault: true },
     ]);
-    await markDefaults();
     const r = await setup();
-    expect(r.status).toBe('created');
+    if (r.status !== 'created') throw new Error('setup');
+    expect(await owner.db.select().from(agencies)).toHaveLength(1);
     expect(await owner.db.select().from(companies)).toHaveLength(2);
-    expect(await owner.db.select().from(companyMembers)).toHaveLength(0);
-    expect(await owner.db.select().from(agencyMembers)).toHaveLength(1);
+    const access = await loadAccess(app.db, r.userId);
+    expect(access.companies.map((c) => [c.name, c.role])).toEqual([['Loja', 'admin']]);
   });
 });
 
@@ -265,108 +207,23 @@ describe('migration 0038 marks existing defaults only (criterion 6)', () => {
   });
 });
 
-describe('defaults first, self as master (criteria 7, 8)', () => {
-  it('lists the default agency and company first, with isDefault', async () => {
-    const r = await setup({ companyName: 'Zeta' });
-    if (r.status !== 'created') throw new Error('setup');
-    await owner.db.insert(agencies).values({ name: 'Alfa', slug: 'alfa' });
-    await owner.db.insert(companies).values({ agencyId: r.agencyId, name: 'Beta' });
-    const list = await withSystem(owner.db, (tx) => listAgencies(tx));
-    expect(list.map((a) => [a.name, a.isDefault])).toEqual([
-      ['Zeta', true],
-      ['Alfa', false],
-    ]);
-    const access = await loadAccess(app.db, r.userId, r.agencyId);
-    const m = managerOf(access, { id: r.userId, name: 'Renato' });
-    if (!m) throw new Error('manager');
-    const cs = await withTenant(app.db, manageCtx(m), (tx) => listCompanies(tx));
+describe('the default company', () => {
+  const actor = { id: null, name: 'Platform' };
+  const add = (name: string) => withSystem(owner.db, (tx) => insertCompany(tx, actor, name));
+
+  it('is listed first (criterion 7)', async () => {
+    const zeta = await add('Zeta');
+    const beta = await add('Beta');
+    const cs = await withTenant(app.db, { companyIds: [zeta.id, beta.id] }, (tx) =>
+      listCompanies(tx),
+    );
     expect(cs.map((c) => [c.name, c.isDefault])).toEqual([
       ['Zeta', true],
       ['Beta', false],
     ]);
   });
 
-  it('masterSelf makes the super-admin master with no invitation', async () => {
-    const r = await setup();
-    if (r.status !== 'created') throw new Error('setup');
-    const actor = { id: r.userId, name: 'Renato' };
-    const out = await withSystem(owner.db, (tx) =>
-      createAgency(tx, actor, { name: 'Cliente', slug: 'cliente', limits: {}, masterSelf: true }),
-    );
-    expect(out.master).toBe(true);
-    expect(out.invitation).toBeNull();
-    expect(out.agency.usage.users).toBe(1);
-    // 86-agency-first-company criterion 1: with its default company here too
-    expect(out.agency.usage.companies).toBe(1);
-    const rows = await owner.db
-      .select()
-      .from(agencyMembers)
-      .where(eq(agencyMembers.agencyId, out.agency.id));
-    expect(rows.map((m) => m.userId)).toEqual([r.userId]);
-    expect(await owner.db.select().from(invitations)).toHaveLength(0);
-    const added = await owner.db
-      .select()
-      .from(auditLog)
-      .where(sql`${auditLog.action} = 'master.added' and ${auditLog.agencyId} = ${out.agency.id}`);
-    expect(added).toHaveLength(1);
-    // the e-mail never triggers it: the own e-mail without masterSelf is an invitation
-    const inv = await withSystem(owner.db, (tx) =>
-      createAgency(tx, actor, {
-        name: 'Outra',
-        slug: 'outra',
-        limits: {},
-        masterEmail: 'renato@x.com',
-      }),
-    );
-    expect(inv.master).toBe(false);
-    expect(inv.invitation?.role).toBe('master');
-  });
-
-  it('without masterSelf a master e-mail is still required', async () => {
-    expect(
-      await err(
-        withSystem(owner.db, (tx) =>
-          createAgency(tx, { id: null, name: 'Plataforma' }, { name: 'X', slug: 'xx', limits: {} }),
-        ),
-      ),
-    ).toBe('400 invalid_request');
-  });
-});
-
-describe('every agency has a default company (86-agency-first-company)', () => {
-  const actor = { id: null, name: 'Plataforma' };
-  const create = (slug: string, limits = {}) =>
-    withSystem(owner.db, (tx) =>
-      createAgency(tx, actor, { name: 'CT Labs', slug, limits, masterEmail: 'm@x.com' }),
-    );
-
-  it('a new agency is born with it, audited (criterion 1)', async () => {
-    const { agency } = await create('ct');
-    expect(agency.usage.companies).toBe(1);
-    const cs = await owner.db.select().from(companies);
-    expect(cs.map((c) => [c.agencyId, c.name, c.isDefault, c.status])).toEqual([
-      [agency.id, 'CT Labs', true, 'active'],
-    ]);
-    const log = await owner.db
-      .select()
-      .from(auditLog)
-      .where(eq(auditLog.action, 'company.created'));
-    expect(log.map((l) => [l.agencyId, l.companyId, l.detail])).toEqual([
-      [agency.id, cs[0]?.id, { name: 'CT Labs' }],
-    ]);
-  });
-
-  it('no room for one company refuses the agency; room for one is enough (criterion 1)', async () => {
-    expect(await err(create('zero', { companies: 0 }))).toBe('422 limit_reached');
-    expect(await owner.db.select().from(agencies)).toHaveLength(0);
-    expect((await create('one', { companies: 1 })).agency.usage.companies).toBe(1);
-  });
-
-  it('only the first company of an agency is the default, also at once (criterion 2)', async () => {
-    const [a] = await owner.db.insert(agencies).values({ name: 'A', slug: 'a' }).returning();
-    if (!a) throw new Error('seed');
-    const add = (name: string) =>
-      withSystem(owner.db, (tx) => insertCompany(tx, actor, a.id, name));
+  it('is the first one made, also at once (86-agency-first-company criterion 2)', async () => {
     await Promise.all(['X', 'Y', 'Z'].map(add));
     const cs = await owner.db.select().from(companies);
     expect(cs).toHaveLength(3);

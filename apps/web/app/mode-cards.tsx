@@ -1,7 +1,7 @@
 'use client';
 
 import { useId } from 'react';
-import { type Mode, modeIcon, modesOffered, modeText } from '../lib/mode';
+import { MODES, type Mode, modeIcon, modeText } from '../lib/mode';
 import { useT } from './i18n';
 import { Icon } from './visual';
 
@@ -9,7 +9,6 @@ import { Icon } from './visual';
 export function ModeCards({
   legend,
   hideLegend = false,
-  several = false,
   value,
   onChange,
   blocked = () => null,
@@ -18,8 +17,6 @@ export function ModeCards({
 }: {
   legend: string;
   hideLegend?: boolean;
-  /** Whether the installation uses, or needs, the mode for several agencies. */
-  several?: boolean;
   value: Mode | null;
   onChange: (mode: Mode) => void;
   /** Why a mode cannot be picked. Its card still takes the press, which only tells `onBlocked`. */
@@ -33,7 +30,7 @@ export function ModeCards({
     <fieldset className="mode-cards">
       <legend className={hideLegend ? 'sr' : undefined}>{legend}</legend>
       <div>
-        {modesOffered(several).map((m) => {
+        {MODES.map((m) => {
           const { name, line } = modeText(tr, m);
           const why = blocked(m);
           return (

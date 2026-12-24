@@ -1,5 +1,5 @@
 import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
-import { type AuditActor, audit, lockAgency, type Manager, requireAdminOf } from './accounts.js';
+import { type AuditActor, audit, type Manager, requireAdminOf } from './accounts.js';
 import type { Db, Tx } from './client.js';
 import { InboxError } from './inbox.js';
 import { agencies, companies, instanceSettings } from './schema.js';
@@ -348,12 +348,9 @@ const toBrand = (row: PanelRow | null, platform: StoredBranding, pinned: boolean
   pinned,
 });
 
-/** The company whose brand a person sees after signing in: their only one, never a master's. */
-export const brandCompany = (access: {
-  isMaster: boolean;
-  companies: readonly { id: string }[];
-}): PanelCompany =>
-  !access.isMaster && access.companies.length === 1 ? (access.companies[0]?.id ?? null) : null;
+/** The company whose brand a person sees after signing in: their only one. */
+export const brandCompany = (access: { companies: readonly { id: string }[] }): PanelCompany =>
+  access.companies.length === 1 ? (access.companies[0]?.id ?? null) : null;
 
 /**
  * Which brand a request gets (06-white-label criteria 1, 2, 17; 80-company-brand 4, 6): the company
@@ -380,7 +377,7 @@ export async function brandOfPanel(db: Db | Tx, companyId: PanelCompany): Promis
 
 // ------------------------------------------------------------------ settings
 
-/** A company's brand and domain, for its admins and the masters (80-company-brand 2). */
+/** A company's brand and domain, for its admins (80-company-brand 2). */
 export interface PanelRecord {
   agencyId: string;
   companyId: string;
@@ -392,7 +389,6 @@ export interface PanelRecord {
 
 /**
  * Run inside `withTenant(manageCtx(m))`: 403 for who may not edit it, 404 when it is not there.
- * `lock` takes the agency, then the company, as accepting an invitation does.
  */
 export async function panelRecord(
   tx: Tx,
@@ -401,11 +397,7 @@ export async function panelRecord(
   lock = false,
 ): Promise<PanelRecord> {
   requireAdminOf(m, companyId);
-  if (lock) await lockAgency(tx, m.agencyId);
-  const q = tx
-    .select()
-    .from(companies)
-    .where(and(eq(companies.id, companyId), eq(companies.agencyId, m.agencyId)));
+  const q = tx.select().from(companies).where(eq(companies.id, companyId));
   const [c] = lock ? await q.for('update') : await q;
   if (!c) throw new InboxError(404, 'not_found');
   return {

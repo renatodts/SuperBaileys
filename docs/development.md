@@ -42,7 +42,7 @@ API output in the development terminal. Keep the infrastructure running for test
 
 Browser end-to-end tests (Playwright, Chromium, desktop and phone sizes) run with `pnpm e2e`. They
 build the api and web, start their own Postgres, Redis and S3 in the compose project
-`superbaileys-e2e` (never the dev one, never `.env`), seed a test agency and remove everything when
+`superbaileys-e2e` (never the dev one, never `.env`), seed test workspaces and remove everything when
 they end. `E2E_SKIP_BUILD=1 pnpm e2e` reuses the last build; extra arguments go to `playwright test`
 (for example `pnpm e2e -g "contact tab"`). CI runs them on every push to `main` and on version tags in the `e2e` job;
 the deploy waits for them, and a failed run keeps the screenshots and traces as the artifact
@@ -88,5 +88,5 @@ See [project state](../.specs/STATE.md) and [feature plans](../.specs/features) 
 
 Every table under `agencies` carries `agency_id` and has forced row level security; company-scoped
 tables also carry `company_id`. Runtime code reaches them only through
-`withTenant(db, { agencyId, companyIds }, fn)`. A test fails if a new table misses the policies
+`withTenant(db, { companyIds }, fn)`. A test fails if a new table misses the policies
 (see AD-003 in `.specs/STATE.md`).

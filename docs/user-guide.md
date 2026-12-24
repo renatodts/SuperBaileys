@@ -167,39 +167,37 @@ or PNG, as a photo) on the next press.
 
 **Settings** has a menu of categories at the side; on a phone, the button at the top opens it.
 
-| Category         | What is in it                                                           | Who sees it                   |
-| ---------------- | ----------------------------------------------------------------------- | ----------------------------- |
-| My profile       | name, language, read receipts, bot after resolving, signature, password | everybody, also by their name |
-| People           | the team and the invitations                                            | masters and workspace admins  |
-| Service          | queues and quick replies                                                | masters and workspace admins  |
-| Sales            | pipelines, deal fields and the online store                             | masters and workspace admins  |
-| Brand and domain | the look of the panel and its own address                               | masters and workspace admins  |
-| Privacy          | requests about personal data, how long to keep it, who gets it          | masters and workspace admins  |
-| Organization     | workspaces, masters and the audit log                                   | masters; the super-admin too  |
-| Platform         | accounts, AI, the audit log, the operation mode and the currency        | the super-admin               |
+| Category         | What is in it                                                                | Who sees it                   |
+| ---------------- | ---------------------------------------------------------------------------- | ----------------------------- |
+| My profile       | name, language, read receipts, bot after resolving, signature, password      | everybody, also by their name |
+| People           | the team and the invitations                                                 | workspace admins              |
+| Service          | queues and quick replies                                                     | workspace admins              |
+| Sales            | pipelines, deal fields and the online store                                  | workspace admins              |
+| Brand and domain | the look of the panel and its own address                                    | workspace admins              |
+| Privacy          | requests about personal data, how long to keep it, who gets it               | workspace admins              |
+| Workspace        | its name and its audit log                                                   | workspace admins              |
+| Platform         | accounts, workspaces, AI, the audit log, the operation mode and the currency | the super-admin               |
 
-The super-admin says in **Platform → General** how the installation is used: Personal or Workspaces. An installation that already
-uses Multiple organizations sees that one too. In the Workspaces mode the Organization category is called **Workspaces**. In Personal it is
-called **Workspace**, and there are no pickers ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page
-describes Multiple organizations, which has everything.
+The super-admin says in **Platform → General** how the installation is used: Personal or Workspaces. In Personal there is one workspace, and
+no pickers ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Workspaces, which has everything.
 
 **Platform → General** also has the **currency** of every amount in the platform: deals, discounts, fields of an amount and what bots
 write. Changing it converts nothing: saved amounts keep their numbers. While an online store is on, the currency stays in reais. Fields
 of an amount show its symbol and format what you type: "2500" becomes "2.500,00".
 
-People, Service, Sales, and Brand and domain show one workspace at a time, picked at the top. In People a
-master can also pick **All workspaces**. In Organization the super-admin picks the organization at the top, edits it in
-**Details** and adds one with **New organization**, beside the picker; its workspaces, masters and audit log show when they are also its master.
+The categories of a workspace show one workspace at a time, picked at the top. In People, who manages several can also pick
+**All workspaces**.
 
 When a newer version of SuperBaileys is published, the super-admin sees a dot on **Platform** and, inside it, a notice with that version, a
 link to what changed, a link to how to update and, when there are any, the breaking changes to read first. With no update, the installed
 version is at the end of the page.
 
-In Platform, **Workspaces** lists every workspace with its WhatsApp numbers and people. Open one to limit how many of each it may have; blank
-is no limit. A limit refuses the next number or person and never takes away what is already there. An invitation that waits counts as a
+In Platform, **Workspaces** lists every workspace with its WhatsApp numbers and people. **New workspace** asks for its name, the AI
+connections it may use and whether you will manage it. Open one to see and invite its admins, to join it, to rename it, to archive it or bring it
+back, and to limit how many numbers and people it may have; blank is no limit. A limit refuses the next number or person and never takes away what is already there. An invitation that waits counts as a
 person, and somebody in several workspaces counts in each.
 
-In Platform, **Accounts** lists everybody of the installation, with a search by name or email. Open a person to see their organizations and
+In Platform, **Accounts** lists everybody of the installation, with a search by name or email. Open a person to see their
 workspaces, the role in each, and how much they use the panel, or to generate a new password link. It does not open the
 conversations or the contacts of a workspace.
 
@@ -239,7 +237,7 @@ numbers; nothing is sent until you write. A phone that never wrote is checked on
 to 50 new phones a day per number. In the inbox, the tag filter shows only conversations of contacts
 with that tag.
 
-Workspace admins and masters can export one workspace's contacts as a CSV file, with the search and tag
+Workspace admins can export one workspace's contacts as a CSV file, with the search and tag
 of the list. The file opens in Excel and can be imported again, up to 10,000 rows at a time;
 contacts without a phone are in the file but the import skips them.
 
@@ -248,7 +246,7 @@ likely pairs under **Contacts**, tab "Duplicates", or opens a contact and choose
 another. The comparison shows what stays and what does not before the merge, which cannot be undone.
 Conversations, deals and tags of both stay together, and new messages reach the remaining contact.
 
-The **Tags** tab of **Contacts** (for workspace admins and masters) also helps to keep the tags tidy: a notice over the
+The **Tags** tab of **Contacts** (for workspace admins) also helps to keep the tags tidy: a notice over the
 list says what waits for a decision, and **Review** opens it. An AI
 agent with the **Suggest tag** tool never creates a tag: it leaves an internal note in the chat and
 links the contact to the name it suggests. **Review** shows each new name with its contacts; apply it
@@ -440,7 +438,7 @@ with the check. A changed address turns the store off until you turn it on again
 What people may ask about their data, and what the workspace keeps.
 
 **Erase data** on the contact's page is for when a person asks the company to delete what it keeps
-about them. Workspace admins and masters see it. The dialog counts what will go: the contact,
+about them. Workspace admins see it. The dialog counts what will go: the contact,
 conversations, messages (those written in groups too), files and deals, the won ones as well. It
 cannot be undone, so save first what the law makes you keep. After it:
 
@@ -456,7 +454,7 @@ fields, conversations with the files, deals, orders and who else received the da
 Keep the file safe and send it only to the person: it has the internal notes too. Files over 2 GB in all are listed and left out. Contact cards they sent are
 counted, not shown, because they are of other people. If the contact is joined to another or erased meanwhile, the download fails: try again.
 
-**Settings → Privacy** (workspace admins and masters) keeps what the law asks about these requests:
+**Settings → Privacy** (workspace admins) keeps what the law asks about these requests:
 
 - **Requests**: register what a person asked and the day it arrived. The deadline comes from the company's law, 15 days for the LGPD or
   one month for the GDPR, and a late one is marked. **Answer** says how it ended. Downloading or erasing a person's data answers the
@@ -551,7 +549,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   waits for a person and the conversation's history says so. In a group the block works too, but
   groups are not distributed automatically. "Test" says which queue it would be.
 - **Credentials** (`/bots/credentials`) keep the access to those systems: an API key in a header, a
-  bearer token, or a user name and password. A workspace admin or a master saves them once; they are
+  bearer token, or a user name and password. A workspace admin saves them once; they are
   stored encrypted and never shown again, on screen or in logs. Each one belongs to a site and is
   sent only there: moving it to another site asks for the secret again. One in use by a flow cannot
   be deleted.
@@ -576,8 +574,8 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   request is split among up to four AIs working at the same time. The panel shows each step, and **What
   you asked for** lists your requests, done or not. A check can be wrong: read the preview before applying. **View on canvas** highlights the new and changed blocks. Nothing is
   saved before **Apply**, and **Undo** takes back the workspace's last apply while nobody changed
-  or started using it. A created bot is born inactive and without a number. It uses the organization's own
-  AI connection (one with a model) and at most 30% of its monthly token limit for the workspace, checks
+  or started using it. A created bot is born inactive and without a number. It uses an
+  AI connection that the workspace may use (one with a model) and at most 30% of its monthly token limit for the workspace, checks
   included, so the bots keep the rest. Save your edits on the page before asking for changes.
 - **Simulate typing** (per flow, off by default) makes the bot answer after a pause:
   each reply waits a random time between the flow's **Minimum wait** and **Maximum wait** seconds (1 to 120),
@@ -632,7 +630,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
 - **Knowledge base** (`/bots/knowledge`) holds a workspace's documents for its AI agents:
   pasted text (up to 200,000 characters), a PDF with selectable text (up to 10 MB; scanned PDFs
   have no text to read) or one public web page, which **Refresh** reads again. A workspace admin
-  or a master manages them; each workspace has up to 200 documents and 2,000,000 characters. An
+  manages them; each workspace has up to 200 documents and 2,000,000 characters. An
   agent with the default tool **Search knowledge base** searches them (Portuguese full-text search, the 5
   best passages) in real conversations, groups included, and in the test chat. Anything in the base can
   be quoted to customers, so keep internal information out of it. Nothing is sent to an AI

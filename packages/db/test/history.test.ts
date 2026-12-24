@@ -113,7 +113,7 @@ function batch(chatJid: string, msgs: WaInbound[], over: Partial<WaHistoryBatch>
 
 const sys = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const tenant = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 
 async function conv(conversationId: string) {
   const [c] = await sys((tx) =>

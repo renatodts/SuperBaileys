@@ -69,11 +69,10 @@ const admin = {
   id: '',
   name: 'Ana',
   agencyId: '',
-  isMaster: false,
   roleIn: () => 'admin' as const,
 };
 const inAgency = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x, id.y] }, fn);
+  withTenant(app.db, { companyIds: [id.x, id.y] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const sweep = (over: Partial<StoreSendOptions> = {}) =>
   processStoreSend(app.db, { type: 'store.send' }, { ...options, ...over });

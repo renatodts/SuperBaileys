@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getT, loadVersion, requireMe } from '../../../lib/server';
-import { isSection, one, type Query, settingsSections } from '../../../lib/settings';
+import { agencyAddress, isSection, one, type Query, settingsSections } from '../../../lib/settings';
 import { Settings } from '../settings';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +18,7 @@ export default async function SettingsPage({
     requireMe(),
     getT(),
   ]);
+  if (section === 'agency') redirect(agencyAddress(me, one(query.tab)));
   if (!isSection(section)) redirect('/settings');
   // Privacy was a tab of Service on its first day, and the address of an open page was kept
   if (section === 'service' && one(query.tab) === 'privacy') {
@@ -32,7 +33,6 @@ export default async function SettingsPage({
       section={section}
       tab={one(query.tab) ?? ''}
       company={one(query.company) ?? null}
-      agency={one(query.agency) ?? null}
       version={section === 'platform' ? await loadVersion() : null}
     />
   );

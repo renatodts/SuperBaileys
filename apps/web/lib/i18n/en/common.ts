@@ -24,7 +24,6 @@ export const common = {
   name: 'Name',
   copied: 'Copied',
   audit: 'Audit',
-  agency: 'Organization',
   moreOptionsOf: 'More options for {name}',
   numbers: 'WhatsApp numbers',
   bots: 'Bots',
@@ -65,6 +64,5 @@ export const common = {
   cancel: 'Cancel',
   value: 'Value',
   type: 'Type',
-  primary: 'Primary',
   optional: 'Optional.',
 } as const;

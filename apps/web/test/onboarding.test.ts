@@ -14,8 +14,8 @@ describe('onboarding (95-ux-review 13, 14)', () => {
   });
 
   it('does not ask who works alone to invite a team', () => {
-    const ids = (mode: 'individual' | 'business') => firstStepsOf({ mode }, none).map((s) => s.id);
-    expect(ids('individual')).not.toContain('team');
-    expect(ids('business')).toContain('team');
+    const ids = (mode: 'personal' | 'workspaces') => firstStepsOf({ mode }, none).map((s) => s.id);
+    expect(ids('personal')).not.toContain('team');
+    expect(ids('workspaces')).toContain('team');
   });
 });

@@ -1,7 +1,13 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
-import { addConnection, E2E_MASTER_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
+import {
+  addConnection,
+  E2E_MANAGER_EMAIL,
+  E2E_PASSWORD,
+  seeded,
+  toastSaying,
+} from '../fixtures.js';
 
 // 18-ai-tools in the browser (criterion 35): ticking a tool and seeing its line in "Test",
 // Bots › Skills, and the super-admin's Platform › AI, at 1280x800 and 390x844. The fake provider
@@ -71,7 +77,7 @@ test('a tool follows the global default until it is forced, and "Test" uses it (
 }, info) => {
   const tag = info.project.name;
   const { companyId } = seeded();
-  await login(page, E2E_MASTER_EMAIL);
+  await login(page, E2E_MANAGER_EMAIL);
   const conn = await addConnection({
     name: `Ferramentas ${tag}`,
     baseUrl: base,

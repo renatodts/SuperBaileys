@@ -251,7 +251,7 @@ export async function applyRetention(
     finished: false,
   };
   const inTenant = <T>(fn: (tx: Tx, before: Date) => Promise<T>): Promise<T | null> =>
-    withTenant(db, { agencyId: of.agencyId, companyIds: [companyId] }, async (tx) => {
+    withTenant(db, { companyIds: [companyId] }, async (tx) => {
       const before = await keptSince(tx, companyId, now);
       return before ? fn(tx, before) : null;
     });

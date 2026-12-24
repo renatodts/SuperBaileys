@@ -31,7 +31,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { type CrmRouteContext, companyQuery, fieldBody, fieldPatch } from './crm-routes.js';
-import type { Auth } from './session.js';
+import { type Auth, agencyOf } from './session.js';
 import { type StoreReadContext, storeCatalog, storeSnapshot } from './store-read.js';
 import { pickedItems, terms } from './store-routes.js';
 
@@ -362,7 +362,10 @@ export function registerSalesRoutes(
     authed(async (req, reply, auth) => {
       const body = parse(dealFieldBody, req.body);
       const field = await scoped(auth, (tx) => createField(tx, auth.actor, defined(body), 'deal'));
-      await changed({ agencyId: auth.access.ctx?.agencyId ?? '', companyId: field.companyId });
+      await changed({
+        agencyId: agencyOf(auth.access, field.companyId),
+        companyId: field.companyId,
+      });
       return reply.code(201).send(field);
     }),
   );

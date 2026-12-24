@@ -77,7 +77,7 @@ import { z } from 'zod';
 import { createTestMcp, type McpOpen } from './ai-mcp-test.js';
 import { type TestToolIo, testExecutor, toolLines, withDetails } from './ai-tools-exec.js';
 import { simulateBody } from './bot-routes.js';
-import type { Auth } from './session.js';
+import { type Auth, agencyOf } from './session.js';
 
 // AI connections, AI agents and "Test" (13-ai-agents, AD-034). Rules live in `@superbaileys/db`
 // ai.ts and `@superbaileys/ai`; these parse, scope (AD-018), rate-limit and make the provider call
@@ -112,9 +112,9 @@ const UNAVAILABLE_IO: TestToolIo = {
 /** Test calls per company per minute (criterion 23) and in flight per company (criterion 35). */
 export const TEST_PER_MINUTE = 20;
 export const TEST_IN_FLIGHT = 3;
-/** Model lists per user and per agency per minute (21-ai-review-fixes criterion 8). */
+/** Model lists per user and per connection per minute (21-ai-review-fixes criterion 8). */
 export const MODEL_LISTS_PER_USER_MINUTE = 30;
-export const MODEL_LISTS_PER_AGENCY_MINUTE = 120;
+export const MODEL_LISTS_PER_CONNECTION_MINUTE = 120;
 
 const uuid = z.string().uuid();
 const listQuery = z.object({ companyId: uuid.optional() });
@@ -210,15 +210,8 @@ export const defined = <T extends Record<string, unknown>>(o: T) =>
   };
 
 export function actorOf(auth: Auth): AiActor {
-  const agencyId = auth.access.activeAgencyId;
-  if (!agencyId) throw new InboxError(404, 'not_found');
-  return {
-    id: auth.actor.id,
-    name: auth.actor.name,
-    agencyId,
-    isMaster: auth.access.isMaster,
-    roleIn: auth.actor.roleIn,
-  };
+  if (!auth.access.ctx) throw new InboxError(404, 'not_found');
+  return { id: auth.actor.id, name: auth.actor.name, roleIn: auth.actor.roleIn };
 }
 
 const companyIdsOf = (auth: Auth) => auth.access.companies.map((c) => c.id);
@@ -301,13 +294,13 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
       const id = idParam(req);
       try {
         const used = await scoped(auth, (tx) => useConnection(tx, a, cfg, id, companyIdsOf(auth)));
-        // the user's own limit first, so one user's refused calls never use up the agency's
+        // the user's own limit first, so one user's refused calls never use up the connection's
         if (
           !(await withinRate(redis, `ai:models:user:${a.id}`, MODEL_LISTS_PER_USER_MINUTE)) ||
           !(await withinRate(
             redis,
-            `ai:models:agency:${a.agencyId}`,
-            MODEL_LISTS_PER_AGENCY_MINUTE,
+            `ai:models:connection:${id}`,
+            MODEL_LISTS_PER_CONNECTION_MINUTE,
           ))
         ) {
           throw new InboxError(429, 'models_rate_limited');
@@ -420,7 +413,10 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
             dealFields: body.agent.dealFields,
           });
           // the draft's ticks as they are on screen; hidden or gone ones drop out (criterion 20)
-          const owner = { agencyId: a.agencyId, companyId: body.companyId };
+          const owner = {
+            agencyId: agencyOf(auth.access, body.companyId),
+            companyId: body.companyId,
+          };
           const picks = await checkAgentMcp(tx, owner, body.agent.mcpTools, body.agent.mcpTools);
           const mcp = await mcpSetup(tx, owner, picks);
           setup.specs.push(...mcp.specs);
@@ -473,7 +469,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         usage.completionTokens += u.completionTokens;
         await scoped(auth, (tx) =>
           recordUsage(tx, {
-            agencyId: a.agencyId,
+            agencyId: agencyOf(auth.access, body.companyId),
             companyId: body.companyId,
             agentId: prepared.agentId,
             connectionId: agent.connectionId,
@@ -599,7 +595,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
             usage.completionTokens += u.completionTokens;
             await scoped(auth, (tx) =>
               recordUsage(tx, {
-                agencyId: a.agencyId,
+                agencyId: agencyOf(auth.access, body.companyId),
                 companyId: body.companyId,
                 agentId: fill.aiAgentId,
                 connectionId: fill.connectionId,
@@ -632,7 +628,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         usage.completionTokens += u.completionTokens;
         await scoped(auth, (tx) =>
           recordUsage(tx, {
-            agencyId: a.agencyId,
+            agencyId: agencyOf(auth.access, body.companyId),
             companyId: body.companyId,
             agentId: call.aiAgentId,
             connectionId: call.connectionId,

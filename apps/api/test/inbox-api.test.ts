@@ -203,7 +203,10 @@ describe('login and session (criteria 1-4, 7)', () => {
     const token = cookie.split(';')[0]?.split('=')[1] as string;
     const rows = await withSystem(owner.db, (tx) => tx.select().from(schema.userSessions));
     expect(rows.some((r) => r.tokenHash.toString('utf8') === token)).toBe(false);
-    expect(res.json()).toMatchObject({ user: { name: 'Ana' }, activeAgencyId: expect.any(String) });
+    expect(res.json()).toMatchObject({
+      user: { name: 'Ana' },
+      companies: [{ name: 'Loja' }, { name: 'Padaria' }],
+    });
   });
 
   it('answers the same 401 for a wrong password and an unknown e-mail', async () => {
@@ -285,14 +288,12 @@ describe('login and session (criteria 1-4, 7)', () => {
     expect((await api(cookie).get('/me')).statusCode).toBe(401);
   });
 
-  it('switches agency only to one the user belongs to', async () => {
-    const cookie = await login('ana');
-    const me = (await api(cookie).get('/me')).json();
-    expect(me.agencies.map((a: { name: string }) => a.name)).toEqual(['Agência A', 'Agência B']);
-    expect((await api(cookie).post('/me/agency', { agencyId: randomUUID() })).statusCode).toBe(404);
-    const switched = await api(cookie).post('/me/agency', { agencyId: id.agency2 });
-    expect(switched.json().companies.map((c: { name: string }) => c.name)).toEqual(['Loja']);
-    expect((await api(cookie).get('/me')).json().activeAgencyId).toBe(id.agency2);
+  it('shows the companies of two former organizations together (118 criterion 2)', async () => {
+    const me = (await api(await login('ana')).get('/me')).json();
+    expect(me.companies).toEqual([
+      { id: id.w, name: 'Loja', role: 'agent', isDefault: false },
+      { id: id.x, name: 'Padaria', role: 'agent', isDefault: false },
+    ]);
   });
 });
 

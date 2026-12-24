@@ -250,7 +250,7 @@ export async function applyDealFill(
   filled: DealFilled | null,
   note?: string,
 ): Promise<BotOutcome | null> {
-  const ctx = { agencyId: ref.agencyId, companyIds: [ref.companyId] };
+  const ctx = { companyIds: [ref.companyId] };
   return withTenant(appDb, ctx, async (tx) => {
     const loaded = await loadTurn(tx, ref);
     if (!loaded) return null;

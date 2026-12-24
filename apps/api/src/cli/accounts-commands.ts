@@ -10,8 +10,6 @@ import {
   eraseUser,
   findUserByEmail,
   InboxError,
-  insertAgency,
-  insertAgencyMaster,
   insertCompany,
   MIN_PASSWORD,
   setUserPassword,
@@ -19,10 +17,10 @@ import {
   withSystem,
 } from '@superbaileys/db';
 
-// Operator CLI for agencies, companies and users (03-inbox S6, door 6). Owner connection only.
+// Operator CLI for companies and users (03-inbox S6, door 6). Owner connection only.
 // Every command calls the same account functions as the api's routes (`@superbaileys/db`
 // accounts.ts, 05-accounts), so the rules and the audit log are shared; the CLI only parses
-// arguments and words the errors. As the operator, it bypasses agency limits.
+// arguments and words the errors. As the operator, it bypasses the limits.
 
 export interface AccountsCliContext {
   ownerDb: Db;
@@ -40,14 +38,12 @@ export { MIN_PASSWORD };
 const CLI_ACTOR: AuditActor = { id: null, name: 'CLI do operador' };
 
 const USAGE = `usage: accounts <command>
-  agency add --name <text> --slug <slug>              create an agency
-  company add --agency <id> --name <text>             create a company in an agency
+  company add --name <text>                           create a company
   user add --email <e-mail> --name <text> [--password-stdin]
                                                       create a user; prints a generated password once
   user password --email <e-mail> [--password-stdin]  set a new password; prints it when generated
   member add --company <id> --email <e-mail> --role agent|admin
                                                       give a user access to a company (repeat to change the role)
-  master add --agency <id> --email <e-mail>           make a user master of an agency
   company erase --company <id> --confirm <its name>   delete an archived company with everything in it, files too
   user erase --email <e-mail> --confirm <the same>    delete a person's account; what they did keeps their name
                                                       both cannot be undone`;
@@ -117,35 +113,26 @@ export async function runAccountsCli(argv: string[], ctx: AccountsCliContext): P
     });
     const cmd = `${group ?? ''} ${action ?? ''}`;
     switch (cmd) {
-      case 'agency add': {
-        const name = need(values, 'name');
-        const slug = need(values, 'slug');
-        const row = await shared(
-          () => withSystem(ctx.ownerDb, (tx) => insertAgency(tx, CLI_ACTOR, { name, slug })),
-          {
-            invalid_request: 'slug must be 2-60 of a-z, 0-9, -',
-            slug_taken: `slug already used: ${slug}`,
-            mode_single_agency:
-              'the operation mode takes one agency; change it in Settings > Platform',
-          },
+      case 'agency add':
+        throw new CliError(
+          'there are no agencies any more: company add --name <text> creates a company on its own',
         );
-        ctx.out(row.id);
-        return EXIT.ok;
-      }
+      case 'master add':
+        throw new CliError(
+          'there are no masters any more: member add --company <id> --email <e-mail> --role admin, once for each company',
+        );
       case 'company add': {
-        const agencyId = need(values, 'agency');
         const name = need(values, 'name');
-        if (!UUID.test(agencyId)) throw new CliError(`unknown agency: ${agencyId}`);
         const row = await shared(
-          () => withSystem(ctx.ownerDb, (tx) => insertCompany(tx, CLI_ACTOR, agencyId, name)),
+          () => withSystem(ctx.ownerDb, (tx) => insertCompany(tx, CLI_ACTOR, name)),
           {
-            not_found: `unknown agency: ${agencyId}`,
             invalid_request: 'name must be 1-80 characters',
             mode_single_company:
               'the operation mode takes one company; change it in Settings > Platform',
           },
         );
         ctx.out(row.id);
+        if (values.agency) ctx.out('--agency was ignored: a company is on its own now');
         return EXIT.ok;
       }
       case 'user add': {
@@ -185,18 +172,6 @@ export async function runAccountsCli(argv: string[], ctx: AccountsCliContext): P
               upsertCompanyMember(tx, CLI_ACTOR, { companyId, userId: user.id, role }),
             ),
           { not_found: `unknown company: ${companyId}` },
-        );
-        ctx.out(row.id);
-        return EXIT.ok;
-      }
-      case 'master add': {
-        const agencyId = need(values, 'agency');
-        if (!UUID.test(agencyId)) throw new CliError(`unknown agency: ${agencyId}`);
-        const user = await userByEmail(ctx, need(values, 'email'));
-        const row = await shared(
-          () =>
-            withSystem(ctx.ownerDb, (tx) => insertAgencyMaster(tx, CLI_ACTOR, agencyId, user.id)),
-          { not_found: `unknown agency: ${agencyId}` },
         );
         ctx.out(row.id);
         return EXIT.ok;
@@ -242,7 +217,6 @@ export async function runAccountsCli(argv: string[], ctx: AccountsCliContext): P
           not_found: `unknown e-mail: ${email}`,
           super_admin: 'the super-admin cannot be erased',
           last_admin: 'the only admin of a company: make somebody else admin first',
-          last_master: 'the only master of an agency: make somebody else master first',
         });
         ctx.out('erased');
         return EXIT.ok;

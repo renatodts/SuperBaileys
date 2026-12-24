@@ -89,7 +89,7 @@ export async function readCreds(
   return row ? decode<AuthenticationCreds>(cipher, number, CREDS, CREDS, row.value) : null;
 }
 
-const tenantOf = (n: NumberRef) => ({ agencyId: n.agencyId, companyIds: [n.companyId] });
+const tenantOf = (n: NumberRef) => ({ companyIds: [n.companyId] });
 
 /**
  * Baileys auth state kept in `wa_auth_keys` (AD-010): every value encrypted, every write of the

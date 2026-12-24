@@ -52,7 +52,7 @@ Write down the time you came to know: every deadline counts from it.
 
 ## What was reached
 
-- **Settings → Organization → Audit log** says what each account did: downloads of a person's data, exports of contacts, erasures, changes of access.
+- **Settings → Workspace → Audit**, and **Platform → Audit** for the whole installation, say what each account did: downloads of a person's data, exports of contacts, erasures, changes of access.
 - Access logs of the reverse proxy say which addresses were opened, if you keep them. The software does not log who only read a conversation.
 - Count the people and the workspaces, and list the kinds of data: messages, files, phones, documents.
 - Judge the risk: health or money data, passwords in messages, minors, how easy it is to know who is who, and whether the data was encrypted and the key safe.

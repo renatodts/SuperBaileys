@@ -46,7 +46,7 @@ export const domains: Record<keyof typeof en, string> = {
     'Agora cada domínio abre um só workspace. Até você escolher, todas as pessoas de {name} continuam entrando por este endereço. Depois, só as do workspace escolhido.',
   waitingNobodyTitle: '{domain} está sem workspace',
   waitingNobody:
-    'Ninguém entra por este endereço, porque {name} não tem workspace ativo. Para usar o domínio, desarquive um workspace em Configurações › Organização › Workspaces.',
+    'Ninguém entra por este endereço, porque {name} não tem workspace ativo. Para usar o domínio, desarquive um workspace na aba Workspaces.',
   waitingTaken: '{name} (já tem {domain})',
   chooseAWorkspace: 'Escolha um workspace',
   giveDomain: 'Usar neste workspace',

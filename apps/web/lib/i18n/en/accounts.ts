@@ -2,7 +2,6 @@ export const accounts = {
   agencyMaster: 'Organization master',
   companyAdmin: 'Workspace admin',
   attendant: 'Attendant',
-  companies: 'workspaces',
   numbers: 'WhatsApp numbers',
   users: 'people',
   thisLinkIsValidFor7: 'This link is valid for 7 days and is shown only now.',
@@ -10,16 +9,11 @@ export const accounts = {
   thisInvitationHasExpiredWasAlready:
     'This invitation has expired, was already used or was canceled. Ask the person who invited you for a new one.',
   aFewDaysFromNow: 'a few days from now',
-  thisIdentifierIsAlreadyInUse: 'This identifier is already in use',
   thisPersonAlreadyHasThisAccess: 'This person already has this access.',
-  theAgencyNeedsAtLeastOne: 'The organization needs at least one master.',
   thisCompanyNeedsAtLeastOne:
-    'This workspace needs at least one admin. Ask the organization master to make someone else an admin first.',
-  thisInvitationCantBeAcceptedNow:
-    "This invitation can't be accepted now because the organization is blocked. Talk to the person who invited you.",
+    'This workspace needs at least one admin. Make someone else an admin first.',
   thisInvitationCantBeAcceptedNow2:
     "This invitation can't be accepted now because the workspace was archived. Talk to the person who invited you.",
-  thisPersonIsntInTheAgency: "This person isn't in the organization yet. Send an invitation.",
   useUpTo40CharactersIn: 'Use up to 40 characters in the signature, without *, _, ~ or backticks.',
   thePasswordNeedsAtLeast12: 'The password needs at least 12 characters.',
   currentPasswordIsIncorrect: 'Current password is incorrect.',
@@ -214,4 +208,6 @@ export const accounts = {
   whoVerifiedTheDomainForCompany: '{who} verified the domain {domain} of the workspace {company}',
   whoCanceledTheDomainForCompany:
     '{who} canceled the registration of the domain {domain} of the workspace {company}',
+  masterInvitationEnded:
+    'This invitation is no longer valid, because organizations no longer exist. Ask who invited you for an invitation to a workspace.',
 } as const;

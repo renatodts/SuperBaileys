@@ -6,7 +6,6 @@ import { CRM_TOOL_IDS } from '../../lib/ai';
 import { ApiError, api } from '../../lib/client';
 import type { Translate } from '../../lib/i18n';
 import type { McpServer } from '../../lib/mcp';
-import { severalAgencies } from '../../lib/mode';
 import { searchFailure, toolAbout, toolName } from '../../lib/server-text';
 import {
   deleteQuestion,
@@ -59,7 +58,7 @@ const errorOf = (tr: Translate, err: unknown) =>
 const PARTS = ['tools', 'search', 'skills', 'mcp'] as const;
 type Part = (typeof PARTS)[number];
 
-/** Platform › AI: what the installation offers to every agency, one part at a time. */
+/** Platform › AI: what the installation offers to every company, one part at a time. */
 export function PlatformAi() {
   const tr = useT();
   const { me } = useSettings();
@@ -128,7 +127,7 @@ export function PlatformAi() {
     open: { label: tr('settings.openName', { name }), onOpen: () => setPart(id) },
   });
   const search = data?.search.provider;
-  const forAll = severalAgencies(me) ? tr('settings.forEveryAgency') : tr('mode.forEverybody');
+  const forAll = tr('mode.forEverybody');
   return (
     <div ref={list}>
       <Rows
@@ -490,7 +489,7 @@ function GlobalSkills({ skills, reload }: { skills: SkillItem[]; reload: () => P
   );
 }
 
-/** The global MCP servers (35-mcp-servers criteria 23, 24, 24a): offered to every agency. */
+/** The global MCP servers (35-mcp-servers criteria 23, 24, 24a): offered to every company. */
 function GlobalMcp({
   items,
   reload,

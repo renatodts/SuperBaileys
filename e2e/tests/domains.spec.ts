@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
-  E2E_MASTER_EMAIL,
+  E2E_MANAGER_EMAIL,
   E2E_PASSWORD,
   E2E_SUPER_EMAIL,
   moreOption,
@@ -13,7 +13,7 @@ import {
 test.beforeEach(async ({ page }) => {
   const res = await page.request.post('/api/auth/login', {
     headers: { 'x-sb-csrf': '1' },
-    data: { email: E2E_MASTER_EMAIL, password: E2E_PASSWORD },
+    data: { email: E2E_MANAGER_EMAIL, password: E2E_PASSWORD },
   });
   expect(res.status()).toBe(200);
 });

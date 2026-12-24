@@ -2,11 +2,11 @@
 // addresses go. Pure, so the tests reach them; the api refuses on its own.
 
 import type { Translate } from './i18n';
-import { modeOf, severalCompanies } from './mode';
+import { severalCompanies, WORKSPACES_HREF } from './mode';
 import type { Me } from './types';
 
 export type SectionId =
-  'profile' | 'people' | 'service' | 'sales' | 'brand' | 'privacy' | 'agency' | 'platform';
+  'profile' | 'people' | 'service' | 'sales' | 'brand' | 'privacy' | 'workspace' | 'platform';
 
 export interface SettingsSection {
   id: SectionId;
@@ -14,20 +14,18 @@ export interface SettingsSection {
   icon: 'user' | 'team' | 'chat' | 'sales' | 'brand' | 'lock' | 'company' | 'admin';
   tabs: { id: string; label: string }[];
   /**
-   * It works in the company picked at its top. `all` adds a master's extra option: everybody of the
-   * agency.
+   * It works in the company picked at its top. `all` adds an option for who manages several:
+   * everybody of all of them.
    */
   company?: true | 'all';
 }
 
-type SettingsMe = Pick<Me, 'isMaster' | 'isSuperAdmin' | 'canManageTeam' | 'mode'> &
+type SettingsMe = Pick<Me, 'isSuperAdmin' | 'canManageTeam' | 'mode'> &
   Partial<Pick<Me, 'companies'>>;
 
 /** Where the super-admin adds AI connections and says which workspaces may use them. */
 export const AI_CONNECTIONS_HREF = '/settings/platform?tab=connections';
 
-/** All there is of an agency that the super-admin does not work in. */
-export const AGENCY_DETAILS = 'details';
 /** The categories of a person, in order: the one list for the menu and for the page's guard. */
 export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection[] {
   const list: SettingsSection[] = [
@@ -92,8 +90,17 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         company: true,
         tabs: [{ id: 'privacy', label: tr('privacy.privacy') }],
       },
+      {
+        id: 'workspace',
+        label: tr('common.company'),
+        icon: 'company',
+        company: true,
+        tabs: [
+          { id: 'details', label: tr('settings.details') },
+          { id: 'audit', label: tr('common.audit') },
+        ],
+      },
     );
-  if (me.isMaster || me.isSuperAdmin) list.push(agencySection(tr, me));
   if (me.isSuperAdmin)
     list.push({
       id: 'platform',
@@ -101,13 +108,12 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
       icon: 'admin',
       tabs: [
         { id: 'accounts', label: tr('settings.accounts') },
-        // in Personal the one workspace has the one brand, and nobody to limit
-        ...(severalCompanies(me)
-          ? [
-              { id: 'workspaces', label: tr('settings.companies') },
-              { id: 'brand', label: tr('settings.defaultBrand') },
-            ]
+        // in Personal the one workspace has the one brand, and nobody to limit; archived, the list is
+        // where it comes back
+        ...(severalCompanies(me) || me.companies?.length === 0
+          ? [{ id: 'workspaces', label: tr('settings.companies') }]
           : []),
+        ...(severalCompanies(me) ? [{ id: 'brand', label: tr('settings.defaultBrand') }] : []),
         { id: 'connections', label: tr('settings.aiConnections') },
         { id: 'ai', label: tr('settings.ai') },
         { id: 'audit', label: tr('common.audit') },
@@ -117,52 +123,12 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
   return list;
 }
 
-/** The Agency category, by what the operation mode has several of (91-operation-mode 9, 10). */
-function agencySection(tr: Translate, me: SettingsMe): SettingsSection {
-  const mode = modeOf(me);
-  const details = { id: AGENCY_DETAILS, label: tr('settings.details') };
-  const companies = { id: 'companies', label: tr('settings.companies') };
-  const rest = [
-    { id: 'masters', label: tr('settings.masters') },
-    { id: 'audit', label: tr('common.audit') },
-  ];
-  const base = { id: 'agency', icon: 'company' } as const;
-  if (mode === 'individual') {
-    // with its one company archived, the list is where it comes back
-    const none = me.isMaster && me.companies?.length === 0;
-    return {
-      ...base,
-      label: tr('common.company'),
-      tabs: [
-        ...(none ? [companies] : []),
-        ...(none ? [] : [details]),
-        ...(me.isMaster ? rest : []),
-      ],
-    };
-  }
-  const own = me.isMaster ? [companies, ...rest] : [];
-  const admin = me.isSuperAdmin ? [details] : [];
-  return mode === 'business'
-    ? { ...base, label: tr('settings.companies'), tabs: [...own, ...admin] }
-    : { ...base, label: tr('common.agency'), tabs: [...admin, ...own] };
-}
-
 /** Whether the main navigation has "Settings": who has only a profile opens it by their name. */
 export const hasSettings = (me: SettingsMe) => me.canManageTeam || me.isSuperAdmin;
 
 /** Where `/settings` opens (criterion 3). */
 export const settingsHome = (me: SettingsMe) =>
-  `/settings/${me.canManageTeam ? 'people' : me.isSuperAdmin ? 'agency' : 'profile'}`;
-
-/** The agency to show: the chosen one while it exists, else the active one, else the first. */
-export const agencyOf = (
-  active: string | null,
-  list: readonly { id: string }[] | null,
-  chosen: string | null,
-): string | null =>
-  chosen && (!list || list.some((a) => a.id === chosen))
-    ? chosen
-    : (active ?? list?.[0]?.id ?? null);
+  `/settings/${me.canManageTeam ? 'people' : me.isSuperAdmin ? 'platform' : 'profile'}`;
 
 const SECTION_IDS: readonly string[] = [
   'profile',
@@ -171,7 +137,7 @@ const SECTION_IDS: readonly string[] = [
   'sales',
   'brand',
   'privacy',
-  'agency',
+  'workspace',
   'platform',
 ];
 export const isSection = (id: string): id is SectionId => SECTION_IDS.includes(id);
@@ -187,12 +153,18 @@ const TEAM_TABS: Record<string, [SectionId, string]> = {
   queues: ['service', 'queues'],
   'quick-replies': ['service', 'quick-replies'],
   brand: ['brand', 'brand'],
-  companies: ['agency', 'companies'],
-  audit: ['agency', 'audit'],
+  companies: ['workspace', 'details'],
+  audit: ['workspace', 'audit'],
 };
 
 export type Query = Record<string, string | string[] | undefined>;
 export const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+/** The new address of the Organization category, which is gone (118-workspaces-only). */
+export function agencyAddress(me: SettingsMe, tab: string | undefined): string {
+  if (tab === 'audit' && me.canManageTeam) return '/settings/workspace?tab=audit';
+  return me.isSuperAdmin ? WORKSPACES_HREF : '/settings/workspace';
+}
 
 /** The new address of `/team`, with its tab and company (criterion 4). */
 export function teamAddress(query: Query): string {
@@ -224,74 +196,25 @@ export interface Member {
   id: string;
   name: string;
   email: string | null;
-  master: boolean;
   companies: { id: string; name: string; role: 'admin' | 'agent' }[];
 }
 
-/** Who a company's list shows: its people and the agency's masters; with no company, everybody. */
+/** Who a company's list shows; with no company, everybody of the ones the person manages. */
 export const peopleOf = (list: Member[], companyId: string | null) =>
-  companyId === null
-    ? list
-    : list.filter((m) => m.master || m.companies.some((c) => c.id === companyId));
-
-/**
- * Whose people and invitations a page of `companyId` lists. With one company only there is no picker,
- * so a master finds there also who is left in an archived one (91-operation-mode criterion 10).
- */
-export const listedCompany = (me: Pick<Me, 'mode' | 'isMaster'>, companyId: string | null) =>
-  me.isMaster && !severalCompanies(me) ? null : companyId;
+  companyId === null ? list : list.filter((m) => m.companies.some((c) => c.id === companyId));
 
 /** What a row says of a person: a role, or in how many companies they work (`all`). */
-export function standing(
-  m: Member,
-  companyId: string | null,
-): 'master' | 'admin' | 'agent' | number {
-  if (m.master) return 'master';
+export function standing(m: Member, companyId: string | null): 'admin' | 'agent' | number {
   if (companyId) return m.companies.find((c) => c.id === companyId)?.role ?? 0;
   return m.companies.length === 1 && m.companies[0] ? m.companies[0].role : m.companies.length;
 }
 
-/**
- * Whether a person's row opens (criterion 8): any for a master; for a company's admin an attendant
- * of it, or themselves.
- */
-export function canEdit(
-  me: Pick<Me, 'user' | 'isMaster' | 'companies'>,
-  m: Member,
-  companyId: string | null,
-): boolean {
-  if (me.isMaster) return true;
-  if (!companyId || me.companies.find((c) => c.id === companyId)?.role !== 'admin') return false;
-  const role = m.companies.find((c) => c.id === companyId)?.role;
-  return role === 'agent' || (role === 'admin' && m.id === me.user.id);
-}
+/** The ids of the companies a person manages. */
+export const managedIds = (me: Pick<Me, 'companies'>): string[] =>
+  me.companies.filter((c) => c.role === 'admin').map((c) => c.id);
 
-/** The company whose domain a person's new password link also opens on, or null for none. */
-export function linkCompany(
-  m: Member,
-  companies: readonly { id: string; status: 'active' | 'archived' }[],
-): string | null {
-  if (m.master) return null;
-  // an archived company's domain lets nobody in, so it does not count
-  const works = m.companies.filter(
-    (c) => companies.find((x) => x.id === c.id)?.status === 'active',
-  );
-  return works.length === 1 ? (works[0]?.id ?? null) : null;
-}
-
-/** The one-time invitations of a list: a company's, all of the companies', or the masters'. */
-export const invitationsOf = <T extends { role: string; company: { id: string } | null }>(
+/** The invitations of a list: a company's, or of all of them. */
+export const invitationsOf = <T extends { company: { id: string } }>(
   list: T[],
-  of: { companyId: string | null } | 'masters',
-): T[] =>
-  list.filter((i) =>
-    of === 'masters'
-      ? i.role === 'master'
-      : i.role !== 'master' && (of.companyId === null || i.company?.id === of.companyId),
-  );
-
-/**
- * Whether a master's People picker offers "All companies" (criterion 8): not with one company alone,
- * where it would show the same list.
- */
-export const offersAll = (active: number, every: number) => active !== 1 || every > 1;
+  companyId: string | null,
+): T[] => list.filter((i) => companyId === null || i.company.id === companyId);

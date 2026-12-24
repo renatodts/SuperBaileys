@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { activeAgencyName, navItems, placeName } from '../lib/nav';
+import { navItems, placeName } from '../lib/nav';
 import { pt } from './tr';
 
 const agent = {
-  activeAgencyId: 'a1',
   companies: [{ id: 'c1', name: 'Loja', role: 'agent' as const }],
-  isMaster: false,
   isSuperAdmin: false,
   canManageTeam: false,
 };
@@ -29,46 +27,22 @@ describe('navItems (37-mobile-drawer criterion 15)', () => {
     ]);
   });
   it('gives a super-admin with no membership only Settings', () => {
-    expect(
-      labels({
-        activeAgencyId: null,
-        companies: [],
-        isMaster: false,
-        isSuperAdmin: true,
-        canManageTeam: false,
-      }),
-    ).toEqual(['Configurações']);
+    expect(labels({ ...agent, companies: [], isSuperAdmin: true })).toEqual(['Configurações']);
   });
-  it('gives a user with no active agency nothing (no menu button, criterion 7)', () => {
-    expect(labels({ ...agent, activeAgencyId: null })).toEqual([]);
-  });
-  it('lets a master with no company work and manage', () => {
-    expect(labels({ ...agent, companies: [], isMaster: true, canManageTeam: true })).toHaveLength(
-      6,
-    );
-  });
-});
-
-describe('activeAgencyName (criterion 21)', () => {
-  it('names the active agency', () => {
-    const agencies = [
-      { id: 'a1', name: 'Organização Sul', isMaster: true },
-      { id: 'a2', name: 'Organização Norte', isMaster: true },
-    ];
-    expect(activeAgencyName({ agencies, activeAgencyId: 'a2' })).toBe('Organização Norte');
-    expect(activeAgencyName({ agencies, activeAgencyId: null })).toBeNull();
+  it('gives a user with no company nothing (no menu button, criterion 7)', () => {
+    expect(labels({ ...agent, companies: [] })).toEqual([]);
   });
 });
 
 describe('placeName (80-company-brand criterion 14)', () => {
-  it('names the company only on a domain with its brand', () => {
-    const me = {
-      agencies: [{ id: 'a', name: 'Organização', isMaster: false }],
-      activeAgencyId: 'a',
-      companies: [{ id: 'c', name: 'Loja', role: 'agent' as const }],
+  it('names the only company, or the one of the custom domain', () => {
+    const one = { companies: [{ id: 'c', name: 'Loja', role: 'agent' as const }] };
+    const two = {
+      companies: [...one.companies, { id: 'd', name: 'Filial', role: 'agent' as const }],
     };
-    expect(placeName(me, { pinned: true, companyId: 'c' })).toBe('Loja');
-    expect(placeName(me, { pinned: true, companyId: null })).toBe('Organização');
-    expect(placeName(me, { pinned: false, companyId: 'c' })).toBe('Organização');
+    const brand = { pinned: false, companyId: null };
+    expect(placeName(one, brand)).toBe('Loja');
+    expect(placeName(two, brand)).toBeNull();
+    expect(placeName(two, { pinned: true, companyId: 'd' })).toBe('Filial');
   });
 });

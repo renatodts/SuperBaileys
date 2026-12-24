@@ -2,31 +2,24 @@ import { CURRENCIES } from '@superbaileys/bot-engine';
 import {
   type AuditActor,
   acceptInvitation,
-  addMaster,
   audit,
   brandOfPanel,
   changeOwnPassword,
   checkPassword,
   completeSetup,
-  createAgency,
-  createCompany,
   createInvitation,
-  createMemberReset,
   createSession,
+  createWorkspace,
   type Db,
   findUserByEmail,
-  findUserForAdmin,
   getAccount,
-  getAgencyItem,
   getCurrency,
   getMode,
   InboxError,
   type InvitationView,
-  insertInvitation,
   insertReset,
   isEmail,
   listAccounts,
-  listAgencies,
   listAudit,
   listCompanies,
   listInvitations,
@@ -39,23 +32,18 @@ import {
   modeCounts,
   normEmail,
   type PanelPin,
-  removeMaster,
   removeMember,
   renameCompany,
   revokeInvitation,
-  SLUG,
   schema,
-  setAgencyStatus,
   setCompanyStatus,
   setCurrency,
   setMemberRole,
   setMode,
-  setSessionAgency,
   setupNeeded,
   setWorkspaceLimits,
   storesOn,
   type Tx,
-  updateAgency,
   useReset,
   verifyPassword,
   viewInvitation,
@@ -78,7 +66,6 @@ import {
   isThrottled,
   recordFailure,
   requestAccess,
-  requestHost,
   returnPasswordChangeAttempt,
   sessionCookie,
   takePasswordChangeAttempt,
@@ -113,8 +100,7 @@ const limitsOf = <T extends z.ZodRawShape>(shape: T) =>
     .transform((l) =>
       Object.fromEntries(Object.entries(l).filter(([, v]) => typeof v === 'number')),
     );
-/** Of an organization, and of a workspace (118-workspaces-only criterion 12). */
-const limitsBody = limitsOf({ companies: limit });
+/** Of a workspace (118-workspaces-only criterion 12). */
 const workspaceLimits = limitsOf({ numbers: limit, users: limit });
 const name80 = z.string().trim().min(1).max(80);
 const password = z.string().min(1).max(1024);
@@ -135,26 +121,20 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     return parsed.data;
   };
 
-  /** Logs the user in on this response, landing on `agencyId` when given. */
-  const startSession = async (
-    req: FastifyRequest,
-    reply: FastifyReply,
-    userId: string,
-    agencyId: string | null,
-  ) => {
+  /** Logs the user in on this response. */
+  const startSession = async (req: FastifyRequest, reply: FastifyReply, userId: string) => {
     const [u] = await db.select().from(schema.users).where(eq(schema.users.id, userId));
     if (!u) throw new InboxError(404, 'not_found');
-    const r = await requestAccess(db, req, u, agencyId);
+    const r = await requestAccess(db, req, u);
     if (!r) throw new InboxError(404, 'not_found');
     const { access, pin, isSuperAdmin } = r;
     const companyId = pin?.companyId ?? null;
-    const { token } = await createSession(db, userId, access.activeAgencyId, undefined, companyId);
+    const { token } = await createSession(db, userId, undefined, companyId);
     reply.header('set-cookie', sessionCookie(token, isHttps(req)));
     const session = {
       id: '',
       user: { id: u.id, name: u.name, email: u.email },
       isSuperAdmin,
-      activeAgencyId: access.activeAgencyId,
       companyId,
       expiresAt: new Date(),
     };
@@ -176,7 +156,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
         name: name80,
         email: z.string().max(320),
         password,
-        // 45-default-org criterion 4: names the default agency and company
+        // 45-default-org criterion 4: names the default company
         companyName: name80,
         // 91-operation-mode criterion 2
         mode: z.enum(MODES).optional(),
@@ -196,7 +176,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     if (result.status === 'exists') return reply.code(409).send({ error: 'already_set_up' });
     if (result.status === 'email_taken') return reply.code(409).send({ error: 'email_taken' });
     await redis.del(SETUP_KEY);
-    const me = await startSession(req, reply, result.userId, result.agencyId);
+    const me = await startSession(req, reply, result.userId);
     return reply.code(201).send(me);
   });
 
@@ -211,88 +191,72 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
       return fn(req, reply, { id: auth.session.user.id, name: auth.session.user.name });
     });
   const sys = <T>(fn: (tx: Tx) => Promise<T>) => withSystem(ownerDb, fn);
-
-  app.get(
-    '/admin/agencies',
-    superAdmin(async () => sys((tx) => listAgencies(tx))),
-  );
-
-  app.post(
-    '/admin/agencies',
-    superAdmin(async (req, reply, actor) => {
-      const b = body(
-        z.object({
-          name: name80,
-          slug: z.string().regex(SLUG),
-          limits: limitsBody.default({}),
-          masterEmail: z.string().max(320).optional(),
-          // 45-default-org criterion 8: the super-admin is the first master, no invitation
-          masterSelf: z.boolean().optional(),
-        }),
-        req,
-      );
-      const r = await sys((tx) => createAgency(tx, actor, b));
-      return reply.code(201).send(r);
-    }),
-  );
-
-  app.patch(
-    '/admin/agencies/:id',
-    superAdmin(async (req, _reply, actor) => {
-      const id = param(req, 'id');
-      const b = body(z.object({ name: name80.optional(), limits: limitsBody.optional() }), req);
-      return sys(async (tx) => {
-        if (b.name === undefined && b.limits === undefined) return getAgencyItem(tx, id);
-        return updateAgency(tx, actor, id, {
-          ...(b.name !== undefined ? { name: b.name } : {}),
-          ...(b.limits !== undefined ? { limits: b.limits } : {}),
-        });
-      });
-    }),
-  );
-
-  for (const [path, status] of [
-    ['block', 'blocked'],
-    ['unblock', 'active'],
-  ] as const) {
-    app.post(
-      `/admin/agencies/:id/${path}`,
-      superAdmin(async (req, _reply, actor) => {
-        const id = param(req, 'id');
-        return sys((tx) => setAgencyStatus(tx, actor, id, status));
-      }),
-    );
-  }
-
-  app.post(
-    '/admin/agencies/:id/invitations',
-    superAdmin(async (req, reply, actor) => {
-      const id = param(req, 'id');
-      const b = body(z.object({ email: z.string().max(320) }), req);
-      const inv = await sys((tx) =>
-        insertInvitation(tx, actor, {
-          agencyId: id,
-          companyId: null,
-          email: b.email,
-          role: 'master',
-        }),
-      );
-      return reply.code(201).send(inv);
-    }),
-  );
+  /** The super-admin as who manages one company, a member of it or not. */
+  const platform = (actor: AuditActor, id: string): Manager => ({
+    id: String(actor.id),
+    name: actor.name,
+    adminCompanyIds: [id],
+    platform: true,
+  });
 
   app.get(
     '/admin/workspaces',
     superAdmin(async () => sys((tx) => listWorkspaces(tx))),
   );
+  // 118-workspaces-only criteria 24, 27, 28: only the super-admin makes, archives and brings back
+  app.post(
+    '/admin/workspaces',
+    superAdmin(async (req, reply, actor) => {
+      const b = body(
+        z
+          .object({
+            name: name80,
+            connectionIds: z.array(uuid).max(200).optional(),
+            join: z.boolean().optional(),
+          })
+          .strict(),
+        req,
+      );
+      const made = await sys((tx) =>
+        createWorkspace(tx, actor, {
+          name: b.name,
+          ...(b.connectionIds ? { connectionIds: b.connectionIds } : {}),
+          ...(b.join !== undefined ? { join: b.join } : {}),
+        }),
+      );
+      return reply.code(201).send(made);
+    }),
+  );
   app.patch(
     '/admin/workspaces/:id',
     superAdmin(async (req, _reply, actor) => {
       const id = param(req, 'id');
-      const b = body(z.object({ limits: workspaceLimits }).strict(), req);
-      return sys((tx) => setWorkspaceLimits(tx, actor, id, b.limits));
+      const b = body(
+        z
+          .object({ name: name80.optional(), limits: workspaceLimits.optional() })
+          .strict()
+          .refine((v) => v.name !== undefined || v.limits !== undefined),
+        req,
+      );
+      return sys(async (tx) => {
+        if (b.name !== undefined) await renameCompany(tx, platform(actor, id), id, b.name);
+        if (b.limits !== undefined) await setWorkspaceLimits(tx, actor, id, b.limits);
+        return (await listWorkspaces(tx, id))[0];
+      });
     }),
   );
+  for (const [path, status] of [
+    ['archive', 'archived'],
+    ['unarchive', 'active'],
+  ] as const) {
+    app.post(
+      `/admin/workspaces/:id/${path}`,
+      superAdmin(async (req, _reply, actor) => {
+        const id = param(req, 'id');
+        return sys((tx) => setCompanyStatus(tx, actor, id, status));
+      }),
+    );
+  }
 
   // 90-account-list: every account of the installation, and what one of them may do
   app.get(
@@ -326,22 +290,11 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     }),
   );
 
-  // Read only by the panel of v1.0.0 and before, which may still be up while the api is newer
-  // (AD-030); nothing calls it since 90-account-list.
-  app.get(
-    '/admin/users',
-    superAdmin(async (req) => {
-      const q = z.object({ email: z.string().min(1).max(320) }).safeParse(req.query);
-      if (!q.success) throw new InboxError(400, 'invalid_request');
-      return sys((tx) => findUserForAdmin(tx, q.data.email));
-    }),
-  );
-
   app.post(
     '/admin/users/:id/password-reset',
     superAdmin(async (req, reply, actor) => {
       const id = param(req, 'id');
-      const r = await sys((tx) => insertReset(tx, actor, id, null));
+      const r = await sys((tx) => insertReset(tx, actor, id));
       return reply.code(201).send(r);
     }),
   );
@@ -405,7 +358,7 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
 
   // ---------------------------------------------------------------- team (S4)
 
-  /** A master or company admin of the active agency, in the manage scope (criterion 20). */
+  /** An admin of a company, in the scope of those they are an admin of (criterion 20). */
   const managing = <T>(
     fn: (req: FastifyRequest, reply: FastifyReply, m: Manager, auth: Auth) => Promise<T>,
   ) =>
@@ -420,14 +373,6 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
     '/account/companies',
     managing(async (_req, _reply, m) => as(m, (tx) => listCompanies(tx))),
   );
-  app.post(
-    '/account/companies',
-    managing(async (req, reply, m) => {
-      const b = body(z.object({ name: name80 }), req);
-      const row = await as(m, (tx) => createCompany(tx, m, b.name));
-      return reply.code(201).send({ id: row.id, name: row.name, status: row.status });
-    }),
-  );
   app.patch(
     '/account/companies/:id',
     managing(async (req, _reply, m) => {
@@ -437,78 +382,69 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
       return { id: row?.id, name: row?.name, status: row?.status };
     }),
   );
-  for (const [path, status] of [
-    ['archive', 'archived'],
-    ['unarchive', 'active'],
-  ] as const) {
-    app.post(
-      `/account/companies/:id/${path}`,
-      managing(async (req, _reply, m) => {
-        const id = param(req, 'id');
-        const row = await as(m, (tx) => setCompanyStatus(tx, m, id, status));
-        return { id: row?.id, name: row?.name, status: row?.status };
+  app.get(
+    '/account/members',
+    managing(async (_req, _reply, m) => as(m, (tx) => listMembers(tx))),
+  );
+  /** Who acts on the people of a company, and where: its admin, or the super-admin on any (118). */
+  type Manages = <T>(
+    fn: (req: FastifyRequest, reply: FastifyReply, m: Manager) => Promise<T>,
+  ) => (req: FastifyRequest, reply: FastifyReply) => Promise<T | FastifyReply>;
+  const operating: Manages = (fn) =>
+    superAdmin((req, reply, actor) => fn(req, reply, platform(actor, param(req, 'id'))));
+
+  app.get(
+    '/admin/workspaces/:id/people',
+    operating(async (_req, _reply, m) =>
+      as(m, async (tx) => ({
+        members: await listMembers(tx),
+        invitations: await listInvitations(tx),
+      })),
+    ),
+  );
+  for (const [base, by] of [
+    ['/account/companies', managing],
+    ['/admin/workspaces', operating],
+  ] as [string, Manages][]) {
+    app.put(
+      `${base}/:id/members/:userId`,
+      by(async (req, _reply, m) => {
+        const companyId = param(req, 'id');
+        const userId = param(req, 'userId');
+        const { role } = body(z.object({ role: z.enum(['admin', 'agent']) }), req);
+        await as(m, (tx) => setMemberRole(tx, m, companyId, userId, role));
+        return { companyId, userId, role };
+      }),
+    );
+    app.delete(
+      `${base}/:id/members/:userId`,
+      by(async (req, reply, m) => {
+        const companyId = param(req, 'id');
+        const userId = param(req, 'userId');
+        const released = await as(m, (tx) => removeMember(tx, m, companyId, userId));
+        for (const r of released) await c.publish({ ...r, kind: 'conversation' });
+        return reply.code(204).send();
       }),
     );
   }
 
   app.get(
-    '/account/members',
-    managing(async (_req, _reply, m) => as(m, (tx) => listMembers(tx, m))),
-  );
-  app.put(
-    '/account/companies/:id/members/:userId',
-    managing(async (req, _reply, m) => {
-      const companyId = param(req, 'id');
-      const userId = param(req, 'userId');
-      const b = body(z.object({ role: z.enum(['admin', 'agent']) }), req);
-      const row = await as(m, (tx) => setMemberRole(tx, m, companyId, userId, b.role));
-      return { companyId, userId, role: row?.role };
-    }),
-  );
-  app.delete(
-    '/account/companies/:id/members/:userId',
-    managing(async (req, reply, m) => {
-      const companyId = param(req, 'id');
-      const userId = param(req, 'userId');
-      const released = await as(m, (tx) => removeMember(tx, m, companyId, userId));
-      for (const r of released) await c.publish({ ...r, kind: 'conversation' });
-      return reply.code(204).send();
-    }),
-  );
-  app.post(
-    '/account/masters/:userId',
-    managing(async (req, reply, m) => {
-      const userId = param(req, 'userId');
-      await as(m, (tx) => addMaster(tx, m, userId));
-      return reply.code(204).send();
-    }),
-  );
-  app.delete(
-    '/account/masters/:userId',
-    managing(async (req, reply, m) => {
-      const userId = param(req, 'userId');
-      await as(m, (tx) => removeMaster(tx, m, userId));
-      return reply.code(204).send();
-    }),
-  );
-
-  app.get(
     '/account/invitations',
-    managing(async (_req, _reply, m) => as(m, (tx) => listInvitations(tx, m))),
+    managing(async (_req, _reply, m) => as(m, (tx) => listInvitations(tx))),
   );
+  const invited = z.object({ email: z.string().max(320), role: z.enum(['admin', 'agent']) });
   app.post(
     '/account/invitations',
     managing(async (req, reply, m) => {
-      const b = body(
-        z.object({
-          email: z.string().max(320),
-          role: z.enum(['master', 'admin', 'agent']),
-          companyId: uuid.nullable().optional(),
-        }),
-        req,
-      );
-      const inv = await as(m, (tx) => createInvitation(tx, m, b));
-      return reply.code(201).send(inv);
+      const b = body(invited.extend({ companyId: uuid }), req);
+      return reply.code(201).send(await as(m, (tx) => createInvitation(tx, m, b)));
+    }),
+  );
+  app.post(
+    '/admin/workspaces/:id/invitations',
+    operating(async (req, reply, m) => {
+      const b = { ...body(invited, req), companyId: param(req, 'id') };
+      return reply.code(201).send(await as(m, (tx) => createInvitation(tx, m, b)));
     }),
   );
   app.delete(
@@ -519,27 +455,30 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
       return reply.code(204).send();
     }),
   );
-  app.post(
-    '/account/members/:userId/password-reset',
-    managing(async (req, reply, m) => {
-      const userId = param(req, 'userId');
-      const r = await as(m, (tx) => createMemberReset(tx, m, userId));
-      return reply.code(201).send(r);
+  app.delete(
+    '/admin/workspaces/:id/invitations/:invitationId',
+    operating(async (req, reply, m) => {
+      const id = param(req, 'invitationId');
+      await as(m, (tx) => revokeInvitation(tx, m, id));
+      return reply.code(204).send();
     }),
   );
   app.get(
     '/account/audit',
     managing(async (req, _reply, m) => {
-      if (!m.isMaster) throw new InboxError(403, 'forbidden');
-      const cursor = (req.query as { cursor?: string }).cursor;
-      return as(m, (tx) => listAudit(tx, cursor));
+      const asked = z
+        .object({ cursor: z.string().optional(), companyId: uuid.optional() })
+        .safeParse(req.query);
+      if (!asked.success) throw new InboxError(400, 'invalid_request');
+      const q = asked.data;
+      return as(m, (tx) => listAudit(tx, q.cursor, q.companyId));
     }),
   );
 
   // ---------------------------------------------------------------- invitations (S5)
 
-  // 06-white-label criterion 18b, 80-company-brand 8: on a domain, an invitation of another agency
-  // or company (or of a master, on a company's) is not found.
+  // 06-white-label criterion 18b, 80-company-brand 8: on a domain, an invitation of another
+  // company is not found.
   const pinnedOk = (pin: PanelPin | null, view: InvitationView) => {
     if (
       pin &&
@@ -595,13 +534,12 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
       });
     });
     if (auth) {
-      await setSessionAgency(db, auth.session.id, r.agencyId);
       const user = { id: auth.session.user.id, isSuperAdmin: auth.session.isSuperAdmin };
-      const now = await requestAccess(db, req, user, r.agencyId);
+      const now = await requestAccess(db, req, user);
       if (!now) throw new InboxError(404, 'not_found');
       return c.meOf({ ...auth, access: now.access, actor: actorFor(auth.session, now.access) });
     }
-    return startSession(req, reply, r.userId, r.agencyId);
+    return startSession(req, reply, r.userId);
   });
 
   // ---------------------------------------------------------------- passwords and profile (S6)
@@ -650,21 +588,12 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
   );
 }
 
-/** `user.login` (criterion 32): under the landing agency's scope, else an instance row. */
-export async function auditLogin(
-  db: Db,
-  user: { id: string; name: string },
-  agencyId: string | null,
-): Promise<void> {
-  const row = {
-    agencyId,
+/** `user.login` (criterion 32): of the installation, so the super-admin alone sees it. */
+export async function auditLogin(db: Db, user: { id: string; name: string }): Promise<void> {
+  await audit(db, user, {
+    agencyId: null,
     action: 'user.login',
     targetType: 'user',
     targetId: user.id,
-  };
-  if (agencyId) {
-    await withTenant(db, { agencyId, companyIds: [] }, (tx) => audit(tx, user, row));
-  } else {
-    await audit(db, user, row);
-  }
+  });
 }

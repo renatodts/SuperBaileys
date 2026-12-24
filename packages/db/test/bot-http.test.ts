@@ -48,7 +48,7 @@ const id = { agency: '', x: '', number: '', user: '', cred: '', flow: '' };
 let actor: Actor & AiActor;
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 
 const flow = (http: Record<string, unknown> = {}): Flow =>
   ({
@@ -100,8 +100,6 @@ beforeAll(async () => {
   actor = {
     id: id.user,
     name: 'Ana',
-    agencyId: id.agency,
-    isMaster: false,
     roleIn: (c: string) => (c === id.x ? 'admin' : null),
   };
   id.flow = (await inX((tx) => createAgent(tx, actor, { companyId: id.x, name: 'Pedidos' }))).id;

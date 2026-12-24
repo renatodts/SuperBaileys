@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
+import { E2E_MANAGER_EMAIL, E2E_PASSWORD } from '../fixtures.js';
 
 // 109-theme-choice: the menu under the person's name picks the theme of this device.
 
@@ -19,7 +19,7 @@ test('the theme picked under the name changes the page and stays (1-5, 7) @phone
   await page.emulateMedia({ colorScheme: 'light' });
   await page.request.post('/api/auth/login', {
     headers: { 'x-sb-csrf': '1' },
-    data: { email: E2E_MASTER_EMAIL, password: E2E_PASSWORD },
+    data: { email: E2E_MANAGER_EMAIL, password: E2E_PASSWORD },
   });
   await page.goto('/');
   const account = page.getByRole('button', { name: /^Conta de / });

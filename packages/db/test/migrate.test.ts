@@ -422,6 +422,84 @@ describe('the limits of an organization (118-workspaces-only criterion 12)', () 
   });
 });
 
+describe('access by workspace alone (118-workspaces-only criteria 1, 3, 4)', () => {
+  it('makes masters admins of what they saw, and takes in what v0.1.0 still writes', async () => {
+    const db = await createTestDatabase({ migrate: false });
+    dbs.push(db);
+    await runMigrations(db.ownerUrl, migrationsBefore(84));
+    const sql = postgres(db.ownerUrl, { max: 1, onnotice: () => {} });
+    const members = async () =>
+      Object.fromEntries(
+        (
+          await sql`select u.name || ' ' || c.name as k, m.role || coalesce(' ' || m.before_master, '') as v
+            from company_members m join users u on u.id = m.user_id join companies c on c.id = m.company_id`
+        ).map((r) => [r.k, r.v]),
+      );
+    const master = (agency: string, user: string) =>
+      sql`insert into agency_members (agency_id, user_id) select a.id, u.id from agencies a, users u
+        where a.name = ${agency} and u.name = ${user}`;
+    try {
+      await sql`insert into agencies (name, slug, status) values ('A', 'a', 'active'), ('B', 'b', 'active'), ('Off', 'off', 'blocked')`;
+      await sql`insert into companies (agency_id, name, status) select a.id, c, s::company_status
+        from (values ('A', 'A1', 'active'), ('A', 'A2', 'archived'), ('B', 'B1', 'active'), ('Off', 'O1', 'active')) v (a_name, c, s)
+        join agencies a on a.name = a_name`;
+      await sql`insert into users (name, email, password_hash) select n, n || '@x.com', 'x' from unnest(array['mara', 'ana', 'nina']) n`;
+      await sql`insert into company_members (agency_id, company_id, user_id, role)
+        select c.agency_id, c.id, u.id, r::company_role from (values ('mara', 'A1', 'agent'), ('ana', 'A1', 'admin'), ('ana', 'B1', 'agent')) v (u_name, c_name, r)
+        join companies c on c.name = c_name join users u on u.name = u_name`;
+      await master('A', 'mara');
+      await master('Off', 'mara');
+      await sql`insert into invitations (agency_id, email, role, token_hash, expires_at)
+        select id, 'n@x.com', 'master', 'h', now() + interval '1 day' from agencies where name = 'A'`;
+
+      await runMigrations(db.ownerUrl);
+      const migrated = {
+        'mara A1': 'admin agent',
+        'mara A2': 'admin none',
+        'mara O1': 'admin none',
+        'ana A1': 'admin',
+        'ana B1': 'agent',
+      };
+      expect(await members()).toEqual(migrated);
+      expect([...(await sql`select name, status from companies order by name`)]).toEqual([
+        { name: 'A1', status: 'active' },
+        { name: 'A2', status: 'archived' },
+        { name: 'B1', status: 'active' },
+        { name: 'O1', status: 'archived' },
+      ]);
+      expect([...(await sql`select action from audit_log`)]).toEqual([
+        { action: 'company.archived' },
+      ]);
+      expect((await sql`select 1 from invitations where revoked_at is null`).length).toBe(0);
+
+      // v0.1.0, still up: a new master, a new company, and both masters gone
+      await master('B', 'ana');
+      await master('B', 'nina');
+      await sql`insert into companies (agency_id, name) select id, 'B2' from agencies where name = 'B'`;
+      expect(await members()).toEqual({
+        ...migrated,
+        'ana B1': 'admin agent',
+        'ana B2': 'admin none',
+        'nina B1': 'admin none',
+        'nina B2': 'admin none',
+      });
+      await sql`delete from agency_members m using agencies a where a.id = m.agency_id and a.name = 'B'`;
+      expect(await members()).toEqual(migrated);
+
+      // this version: who is no admin of one of them is no master for v0.1.0, and keeps the others
+      await sql`set search_path = public`;
+      await sql`update company_members m set role = 'agent' from companies c, users u
+        where c.id = m.company_id and u.id = m.user_id and c.name = 'A1' and u.name = 'mara'`;
+      const left =
+        await sql`select a.name from agency_members m join agencies a on a.id = m.agency_id`;
+      expect(left.map((r) => r.name)).toEqual(['Off']);
+      expect(await members()).toMatchObject({ 'mara A2': 'admin none' });
+    } finally {
+      await sql.end();
+    }
+  });
+});
+
 describe('rls coverage (criterion 22)', () => {
   it('the shipped schema has no gap', async () => {
     const db = await createTestDatabase();
@@ -454,6 +532,7 @@ describe('rls coverage (criterion 22)', () => {
       const gaps = await findRlsGaps(sql);
       expect(gaps).toEqual([
         'half: has a company but no policy checks app_company_visible',
+        'half: has a company but no policy checks app_workspace_visible',
         'leaky: row level security not enabled',
         'leaky: row level security not forced',
         'leaky: no policy',

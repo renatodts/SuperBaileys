@@ -139,7 +139,7 @@ export async function queueEntriesDue(
   );
   const out: QueueEntry[] = [];
   for (const co of companies) {
-    const t = { agencyId: co.agency_id, companyIds: [co.company_id] };
+    const t = { companyIds: [co.company_id] };
     try {
       const rows = await withTenant(appDb, t, (tx) =>
         tx

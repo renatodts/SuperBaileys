@@ -60,7 +60,7 @@ let mainId = '';
 let supportId = '';
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 
 beforeAll(async () => {
   tdb = await createTestDatabase();
@@ -387,9 +387,7 @@ describe('S1: the AI step on a real conversation', () => {
   it('an attendant taking over ends the run; the answer is discarded (14, 15)', async () => {
     const ref = await aiTurnFor('oi');
     const c = await conv();
-    await withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, (tx) =>
-      takeConversation(tx, c.id, actor),
-    );
+    await withTenant(app.db, { companyIds: [id.x] }, (tx) => takeConversation(tx, c.id, actor));
     const out = await applyAiTurn(
       app.db,
       ref,
@@ -850,7 +848,7 @@ describe('S2: bridges and references', () => {
   });
 
   it('deleting an AI agent used by a flow answers 409 agent_in_use (31)', async () => {
-    const master = { ...actor, isMaster: true } as never;
+    const master = { ...actor } as never;
     await expect(inX((tx) => deleteAiAgent(tx, master, id.ai))).rejects.toMatchObject({
       status: 409,
       code: 'agent_in_use',

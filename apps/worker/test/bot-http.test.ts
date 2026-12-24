@@ -61,12 +61,11 @@ const actor = () => ({
   id: userId,
   name: 'Admin',
   agencyId: number.agencyId,
-  isMaster: false,
   roleIn: () => 'admin' as const,
 });
 let userId = '';
 const inCompany = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: number.agencyId, companyIds: [number.companyId] }, fn);
+  withTenant(app.db, { companyIds: [number.companyId] }, fn);
 
 async function waitFor(check: () => Promise<boolean>, ms = 10_000) {
   const deadline = Date.now() + ms;

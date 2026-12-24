@@ -25,7 +25,7 @@ let actor: Actor & AiActor;
 const id = { agency: '', x: '', y: '', number: '', user: '' };
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 const system = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const say = (text: string, next?: string): Step => ({
   type: 'message',
@@ -67,8 +67,6 @@ beforeAll(async () => {
   actor = {
     id: id.user,
     name: 'Ana',
-    agencyId: id.agency,
-    isMaster: false,
     roleIn: (c: string) => (c === id.x ? 'admin' : null),
   };
 });

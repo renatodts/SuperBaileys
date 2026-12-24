@@ -188,7 +188,7 @@ export function registerOrderRoutes(
         const tenant = await storeForCall(c.db, id);
         if (!tenant) return reply.code(404).send({ error: 'not_found' });
         const inTenant = <T>(fn: (tx: Tx) => Promise<T>) =>
-          withTenant(c.db, { agencyId: tenant.agencyId, companyIds: [tenant.companyId] }, fn);
+          withTenant(c.db, { companyIds: [tenant.companyId] }, fn);
         const of = { ...tenant, storeId: id.toLowerCase() };
         // the id of a message with a good signature; before that anybody may be writing
         let message: string | null = null;

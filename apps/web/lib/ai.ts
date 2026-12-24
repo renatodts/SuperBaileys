@@ -40,7 +40,6 @@ export interface Connection {
 export interface ConnectionWorkspace {
   id: string;
   name: string;
-  agency: string;
 }
 
 export interface ConnectionChoice {

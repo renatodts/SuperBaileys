@@ -131,7 +131,7 @@ beforeAll(async () => {
       .returning(),
   );
   actor = { id: u?.id as string, name: 'Admin', roleIn: () => 'admin' };
-  const scope = { agencyId: number.agencyId, companyIds: [companyId] };
+  const scope = { companyIds: [companyId] };
   flowId = (
     await withTenant(app.db, scope, (tx) =>
       createAgent(tx, actor, { companyId, name: 'Principal' }),
@@ -911,10 +911,8 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
         },
       });
       // the timeline signs it with the agent and the flow; the end summary stays "Bot" (5)
-      const timeline = await withTenant(
-        app.db,
-        { agencyId: number.agencyId, companyIds: [number.companyId] },
-        (tx) => listMessages(tx, job.conversationId),
+      const timeline = await withTenant(app.db, { companyIds: [number.companyId] }, (tx) =>
+        listMessages(tx, job.conversationId),
       );
       const shown = timeline.items.find((m) => m.kind === 'note');
       expect(shown?.author).toEqual({ type: 'bot', id: null, name: 'Vendas', flow: 'Principal' });
@@ -1020,7 +1018,7 @@ describe('extra tools in the worker (34-ai-extra-tools)', () => {
 
   it('signs the note with the flow the run is in after a bridge (2, review 2)', async () => {
     await setAgent(['internal_note'], { fields: [], tags: [] });
-    const scope = { agencyId: number.agencyId, companyIds: [number.companyId] };
+    const scope = { companyIds: [number.companyId] };
     const support = (
       await withTenant(app.db, scope, (tx) =>
         createAgent(tx, actor, { companyId: number.companyId, name: 'Suporte' }),
@@ -1714,7 +1712,7 @@ describe('MCP tools in the worker (35-mcp-servers S2)', () => {
 
 // 57-flow-deal-step in the worker: one job fills a deal, and a failing one still goes on (7, 7b).
 describe('a deal the AI fills', () => {
-  const scope = () => ({ agencyId: number.agencyId, companyIds: [number.companyId] });
+  const scope = () => ({ companyIds: [number.companyId] });
   const setFlow = (steps: Record<string, unknown>, start: string) =>
     withTenant(app.db, scope(), (tx) =>
       updateAgent(tx, actor, flowId, { flow: { version: 2, start, steps } }),

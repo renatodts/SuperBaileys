@@ -3,17 +3,17 @@ import { normEmail } from './accounts.js';
 import type { Tx } from './client.js';
 import { foldSql } from './contacts.js';
 import { InboxError } from './inbox.js';
-import { agencies, agencyMembers, companies, companyMembers, users } from './schema.js';
+import { agencies, companies, companyMembers, users } from './schema.js';
 import { escapeLike, fold } from './text.js';
 
 // Every account of the installation, for the super-admin (90-account-list). Owner connection only:
-// it reads across agencies, and gives names, roles and counts, never the data of a company.
+// it reads across companies, and gives names, roles and counts, never the data of a company.
 
 export const ACCOUNTS_PAGE = 25;
 export const SENT_DAYS = 30;
 
 /** The highest thing an account can do now; null when it opens nothing. */
-export type Permission = 'super' | 'master' | 'admin' | 'agent' | null;
+export type Permission = 'super' | 'admin' | 'agent' | null;
 
 export interface AccountItem {
   id: string;
@@ -30,7 +30,7 @@ export interface AccountPage {
   pageSize: number;
 }
 
-// The same rule as `user_access()`: a blocked agency and an archived company give nothing.
+// The same rule as `user_access()`: an archived company gives nothing, nor one of an organization v0.1.0 blocked.
 const inCompany = (role: 'admin' | 'agent') => sql`exists (
   select 1 from company_members cm
   join companies c on c.id = cm.company_id and c.status = 'active'
@@ -38,10 +38,6 @@ const inCompany = (role: 'admin' | 'agent') => sql`exists (
   where cm.user_id = "users"."id" and cm.role = ${role})`;
 const permission = sql<Permission>`case
   when ${users.isSuperAdmin} then 'super'
-  when exists (
-    select 1 from agency_members am
-    join agencies a on a.id = am.agency_id and a.status = 'active'
-    where am.user_id = "users"."id") then 'master'
   when ${inCompany('admin')} then 'admin'
   when ${inCompany('agent')} then 'agent'
 end`;
@@ -70,19 +66,11 @@ export async function listAccounts(
   return { items, total, page, pageSize: ACCOUNTS_PAGE };
 }
 
-export interface AccountAgency {
+export interface AccountCompany {
   id: string;
   name: string;
-  status: 'active' | 'blocked';
-  /** A master works in every active company: how many there are. Null for who is not one. */
-  masterOf: number | null;
-  /** The companies they are a member of; empty for a master, who has them all. */
-  companies: {
-    id: string;
-    name: string;
-    status: 'active' | 'archived';
-    role: 'admin' | 'agent';
-  }[];
+  status: 'active' | 'archived';
+  role: 'admin' | 'agent';
 }
 
 export interface AccountDetails {
@@ -91,7 +79,7 @@ export interface AccountDetails {
   email: string;
   isSuperAdmin: boolean;
   createdAt: string;
-  agencies: AccountAgency[];
+  companies: AccountCompany[];
   stats: {
     lastSignInAt: string | null;
     sessions: number;
@@ -114,39 +102,20 @@ export async function getAccount(tx: Tx, id: string, now = new Date()): Promise<
     .from(users)
     .where(eq(users.id, id));
   if (!u) throw new InboxError(404, 'not_found');
-  const agency = { id: agencies.id, name: agencies.name, status: agencies.status };
-  const masters = await tx
-    .select({
-      ...agency,
-      masterOf: sql<number>`(select count(*)::int from companies c
-        where c.agency_id = "agencies"."id" and c.status = 'active')`,
-    })
-    .from(agencyMembers)
-    .innerJoin(agencies, eq(agencies.id, agencyMembers.agencyId))
-    .where(eq(agencyMembers.userId, id));
   const seats = await tx
     .select({
-      agency,
-      company: {
-        id: companies.id,
-        name: companies.name,
-        status: companies.status,
-        role: companyMembers.role,
-      },
+      id: companies.id,
+      name: companies.name,
+      status: sql<
+        'active' | 'archived'
+      >`case when ${agencies.status} = 'blocked' then 'archived' else ${companies.status}::text end`,
+      role: companyMembers.role,
     })
     .from(companyMembers)
     .innerJoin(companies, eq(companies.id, companyMembers.companyId))
-    .innerJoin(agencies, eq(agencies.id, companyMembers.agencyId))
+    .innerJoin(agencies, eq(agencies.id, companies.agencyId))
     .where(eq(companyMembers.userId, id))
     .orderBy(foldSql(companies.name), asc(companies.id));
-  const list = new Map<string, AccountAgency>(
-    masters.map((m) => [m.id, { ...m, companies: [] }] as const),
-  );
-  for (const s of seats) {
-    const at = list.get(s.agency.id) ?? { ...s.agency, masterOf: null, companies: [] };
-    if (at.masterOf === null) at.companies.push(s.company);
-    list.set(at.id, at);
-  }
 
   // Signing out deletes the session and accepting an invitation writes no `user.login`, so the
   // last sign-in is the newer of the two.
@@ -173,9 +142,7 @@ export async function getAccount(tx: Tx, id: string, now = new Date()): Promise<
   return {
     ...u,
     createdAt: u.createdAt.toISOString(),
-    agencies: [...list.values()].sort(
-      (a, b) => fold(a.name).localeCompare(fold(b.name)) || a.id.localeCompare(b.id),
-    ),
+    companies: seats,
     stats: {
       lastSignInAt: n?.last_sign_in ? new Date(n.last_sign_in).toISOString() : null,
       sessions: n?.sessions ?? 0,

@@ -667,7 +667,7 @@ export type HookResult =
   | { kind: 'lookup'; numberId: string; phone: string }
   | { kind: 'started'; outcome: BotOutcome };
 
-const ctxOf = (t: InboxTenant) => ({ agencyId: t.agencyId, companyIds: [t.companyId] });
+const ctxOf = (t: InboxTenant) => ({ companyIds: [t.companyId] });
 
 /** Closes a call that could not be processed (its job failed every attempt). */
 export async function failWebhookCall(appDb: Db, ref: HookRef): Promise<void> {

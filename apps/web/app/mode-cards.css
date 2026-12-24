@@ -98,9 +98,6 @@
 .mode-answer {
   scroll-margin: 16px;
 }
-.mode-answer .mode-leaving {
-  margin: 14px 0 0;
-}
 /* Why the mode that was pressed cannot be picked, and the way to free it. */
 .mode-help {
   display: grid;

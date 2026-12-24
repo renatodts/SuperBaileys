@@ -152,69 +152,55 @@ must not run in two places.
 
 ## First conversation
 
-SuperBaileys uses **Organization** for the top level, which groups workspaces, and **Workspace** for the space that
-holds numbers, contacts and conversations. You start with one of each.
+A **workspace** is the space that holds numbers, contacts and conversations. You start with one.
 To keep groups of conversations apart, create a workspace for each one and assign access separately.
-The commands, the addresses and the database call them `agency` and `company`.
+The commands, the addresses and the database still call it `company`.
 
 1. Open [the setup page](http://localhost:3000/setup) on the host. Enter the latest one-time
    code from the API's `first-install` log line, how you will use it, your account details and a name.
-   On a fresh installation, setup creates the default organization and workspace with that name, makes
-   you the organization master and workspace admin, and opens your inbox.
+   Setup creates the workspace with that name, makes you its admin, and opens your inbox.
 2. Open **Numbers**, add a test number and scan the QR code from WhatsApp's **Linked devices**
    screen. Send a message from another phone and reply from **Inbox**.
-3. If you work with others, invite them in **Settings → People**. Add workspaces in **Settings → Organization** (called **Workspaces** in a new installation)
+3. If you work with others, invite them in **Settings → People**. Add workspaces in **Settings → Platform → Workspaces**
    when you need to keep groups of conversations and contacts separate.
 
 How you will use it is the **operation mode**, and the panel shows only what it needs:
 
-| Mode                   | For                                                      | Shows                                             |
-| ---------------------- | -------------------------------------------------------- | ------------------------------------------------- |
-| Personal               | one person                                               | one workspace, one brand                          |
-| Workspaces             | one or more workspaces, each with its own people         | the list of workspaces                            |
-| Multiple organizations | several organizations, only in installations that use it | workspaces and organizations, as before the modes |
+| Mode       | For                                              | Shows                    |
+| ---------- | ------------------------------------------------ | ------------------------ |
+| Personal   | one person                                       | one workspace, one brand |
+| Workspaces | one or more workspaces, each with its own people | the list of workspaces   |
 
-The super-admin changes it in **Settings → Platform → General** at any time; nothing is deleted. A smaller
-mode needs a single active organization and, for Personal, a single active workspace: archive or block the others first.
-The setup page offers Personal and Workspaces. Installations older than the modes start as Multiple organizations, and so do
-those that skip the setup page. That mode is offered only while it is in use: after a change to another one, it no longer shows.
+The super-admin changes it in **Settings → Platform → General** at any time; nothing is deleted. Personal needs a single active
+workspace: archive the others first. Installations that skip the setup page start as Workspaces.
 
 The setup page also asks for the **currency** of the platform, changed later in the same place. Installations older than this choice
 work in reais.
 
-In the Multiple organizations mode, to add another organization, choose **Settings → Organization → New organization**. Invite
-its first master or select yourself as master to skip the invitation.
-
 If you set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (at least 12 characters) before first
-boot, sign in at `/login` instead. This path skips setup. Create an organization as its master:
-it comes with a workspace of the same name, ready for a number.
+boot, sign in at `/login` instead. This path skips setup. Create your first workspace in
+**Settings → Platform → Workspaces**.
 
 Run the [real-phone checks](#go-live-check-with-a-real-phone) before connecting a live number.
 For managed deployments, see [Coolify](#continuous-deployment-coolify) and [custom domains](#brand-and-domain-white-label).
 
 ## Accounts and access
 
-| Role                | Scope                                                                                                                                                   |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Super-admin         | Runs the installation, creates organizations and AI connections and sets the limits of workspaces, and of numbers and users in each. No billing module. |
-| Organization master | Sees every workspace in the organization and manages its people, brands and domains.                                                                    |
-| Workspace admin     | Manages the assigned workspace, its agents, WhatsApp numbers and bots.                                                                                  |
-| Agent               | Handles conversations for the workspaces they belong to.                                                                                                |
+| Role            | Scope                                                                                                                                                                                        |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Super-admin     | Runs the installation: creates, limits and archives workspaces, adds AI connections and makes password links. Sees no conversation of a workspace without joining it, which its log records. |
+| Workspace admin | Manages the assigned workspace: its people and other admins, its brand and domain, WhatsApp numbers and bots.                                                                                |
+| Agent           | Handles conversations for the workspaces they belong to.                                                                                                                                     |
 
-Use **Settings → People → Invitations** for invitations and **Settings → Organization → Audit log** (**Workspaces** or **Workspace** in the smaller modes) for the history of account and
-configuration changes. People can change their password in **My profile → Password** (ten wrong current
-passwords in a session lock the change for 15 minutes). A master or super-admin can generate a
-password reset link. A workspace admin can step down to agent or leave a workspace in **Settings → People**
-while another admin of that workspace stays. An invitation into a blocked organization or an archived
-workspace cannot be accepted until the organization or workspace is active again; the link stays valid.
+Use **Settings → People → Invitations** for invitations and **Settings → Workspace → Audit** for the history of account and
+configuration changes of a workspace. People can change their password in **My profile → Password** (ten wrong current
+passwords in a session lock the change for 15 minutes). The super-admin can generate a
+password reset link in **Settings → Platform → Accounts**. A workspace admin can step down to agent or leave a workspace in
+**Settings → People** while another admin of that workspace stays. An invitation into an archived
+workspace cannot be accepted until the workspace is active again; the link stays valid.
 
-Every organization has a default workspace, its first one: an organization created in the panel comes with a workspace
-of the same name (it counts toward the limit of workspaces and can be renamed), and one made with the CLI gets it with its
-first `company add`. The default workspace, and
-the installation's default organization (made by setup, or the only one when an older install upgraded), are
-listed first and marked "Primary". When setup runs on an install that already has
-a default organization (an older install upgraded with exactly one organization), it makes the super-admin its
-master instead of creating a new one; organizations created with the CLI are never marked as default.
+**After an update from v0.1.0**, which had organizations above workspaces: every master of an organization becomes an admin of each of its
+workspaces, and nobody gains a workspace they could not see. An invitation to be a master no longer works: invite the person to a workspace.
 
 <details>
 <summary>Manage accounts from the command line</summary>
@@ -223,16 +209,14 @@ The `accounts` CLI handles provisioning from a terminal, on the owner connection
 (`pnpm accounts <command>` in development,
 `docker compose exec api node dist/cli/accounts.js <command>` in a compose install):
 
-| Command                                                          | What it does                                                     |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `agency add --name <text> --slug <slug>`                         | creates an organization, prints its id                           |
-| `company add --agency <id> --name <text>`                        | creates a workspace in the organization                          |
-| `user add --email <e-mail> --name <text> [--password-stdin]`     | creates a user; prints a generated password once                 |
-| `user password --email <e-mail> [--password-stdin]`              | sets a new password and ends the user's sessions                 |
-| `member add --company <id> --email <e-mail> --role agent\|admin` | gives access to a workspace (repeat to change the role)          |
-| `master add --agency <id> --email <e-mail>`                      | makes the user master of the organization (sees every workspace) |
-| `company erase --company <id> --confirm <name>`                  | deletes an archived workspace, see below                         |
-| `user erase --email <e-mail> --confirm <e-mail>`                 | deletes a person's account, see below                            |
+| Command                                                          | What it does                                            |
+| ---------------------------------------------------------------- | ------------------------------------------------------- |
+| `company add --name <text>`                                      | creates a workspace, prints its id                      |
+| `user add --email <e-mail> --name <text> [--password-stdin]`     | creates a user; prints a generated password once        |
+| `user password --email <e-mail> [--password-stdin]`              | sets a new password and ends the user's sessions        |
+| `member add --company <id> --email <e-mail> --role agent\|admin` | gives access to a workspace (repeat to change the role) |
+| `company erase --company <id> --confirm <name>`                  | deletes an archived workspace, see below                |
+| `user erase --email <e-mail> --confirm <e-mail>`                 | deletes a person's account, see below                   |
 
 </details>
 
@@ -242,8 +226,8 @@ When a workspace is no longer needed, archive it in the panel and run `company e
 contacts, conversations, deals, bots, settings and the workspace's part of the audit log; one line that it happened stays. It needs the `S3_*` variables, which the
 api container has. If it stops halfway, run it again.
 
-`user erase` takes a person out of every workspace and organization and deletes the account. The audit log keeps their name beside what they did, without the
-e-mail. It refuses the super-admin, and the last admin of a workspace or last master of an organization: make somebody else one first.
+`user erase` takes a person out of every workspace and deletes the account. The audit log keeps their name beside what they did, without the
+e-mail. It refuses the super-admin, and the last admin of a workspace: make somebody else one first.
 
 Both cannot be undone, and neither reaches your [backups](privacy.md#what-the-software-does-not-reach).
 
@@ -411,7 +395,7 @@ terminal with the `wa` CLI (used by the go-live check below). In development run
 
 | Command                                                                      | What it does                                                                     |
 | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `seed`                                                                       | creates a dev organization and workspace (development only)                      |
+| `seed`                                                                       | creates a dev workspace (development only)                                       |
 | `add --company <id> --label <text>`                                          | registers a number for a workspace, prints its id                                |
 | `connect <numberId> [--timeout 180]`                                         | starts the session, prints the QR in the terminal, waits for `connected <phone>` |
 | `pair <numberId> --phone <digits>`                                           | links with an 8-character pairing code instead of the QR                         |

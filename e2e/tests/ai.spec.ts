@@ -2,7 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
 import {
-  E2E_MASTER_EMAIL,
+  E2E_MANAGER_EMAIL,
   E2E_PASSWORD,
   E2E_SUPER_EMAIL,
   seeded,
@@ -131,7 +131,7 @@ test('the super-admin adds a connection, lets a workspace use it, and an AI agen
   await noSideScroll(page);
 
   // the agent, in the workspace that may use it
-  await login(page, E2E_MASTER_EMAIL);
+  await login(page, E2E_MANAGER_EMAIL);
   await page.goto('/bots');
   const tabs = page.getByRole('navigation', { name: 'Bots' });
   await expect(tabs.getByRole('link', { name: 'Fluxos' })).toHaveAttribute('aria-current', 'page');
@@ -197,7 +197,7 @@ test('the super-admin adds a connection, lets a workspace use it, and an AI agen
     `Em uso pelo agente Vendas ${tag} (Riviera)`,
   );
   await expect(riviera).toBeChecked();
-  await login(page, E2E_MASTER_EMAIL);
+  await login(page, E2E_MANAGER_EMAIL);
   await page.goto(agentUrl);
   await openTab('Ferramentas');
   await expect(images).toBeChecked();

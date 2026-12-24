@@ -277,7 +277,7 @@ describe('the history (7, 19)', () => {
       auditSentence(en, {
         id: '1',
         at: '',
-        agency: null,
+        company: null,
         actorName: 'Ana',
         action,
         targetType: 'store',

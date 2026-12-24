@@ -85,11 +85,9 @@ export async function startFixture() {
   const admin: AiActor & Actor = {
     id: id.user,
     name: 'Ana',
-    agencyId: id.agency,
-    isMaster: false,
     roleIn: (c) => (c === id.x ? 'admin' : null),
   };
-  const ctx = { agencyId: id.agency, companyIds: [id.x] };
+  const ctx = { companyIds: [id.x] };
   const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) => withTenant(app.db, ctx, fn);
 
   const contact = async (over: Partial<typeof contacts.$inferInsert> = {}) => {

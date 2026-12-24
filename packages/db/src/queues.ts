@@ -32,7 +32,6 @@ import {
 } from './inbox.js';
 import { entryAfterMove } from './queue-bot.js';
 import {
-  agencyMembers,
   botAgents,
   botRuns,
   companies,
@@ -107,9 +106,8 @@ function cleanMax(v: number): number {
   return v;
 }
 
-/** Whether `queue_members` still works in the company: a member of it or a master (criterion 10). */
-const worksThere = sql`(exists (select 1 from ${companyMembers} cm where cm.company_id = ${queueMembers.companyId} and cm.user_id = ${queueMembers.userId})
-  or exists (select 1 from ${agencyMembers} am where am.agency_id = ${queueMembers.agencyId} and am.user_id = ${queueMembers.userId}))`;
+/** Whether `queue_members` still works in the company: a member of it (criterion 10). */
+const worksThere = sql`exists (select 1 from ${companyMembers} cm where cm.company_id = ${queueMembers.companyId} and cm.user_id = ${queueMembers.userId})`;
 
 const openOf = (tx: Tx, userId: string, companyIds: string[]) =>
   tx
@@ -572,7 +570,7 @@ const waitingFree = sql`c.status = 'waiting' and c.owner_type = 'none' and c.gro
  */
 export async function distributeAgency(
   appDb: Db,
-  t: { agencyId: string; companyIds: string[] },
+  t: { companyIds: string[] },
   online: string[],
   options: { now?: Date; onError?: ((companyId: string, err: unknown) => void) | undefined } = {},
 ): Promise<Distributed> {

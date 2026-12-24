@@ -249,10 +249,8 @@ describe('S1: the worker records the gateway result (criteria 3, 5)', () => {
     const [row] = await withSystem(owner.db, (tx) =>
       tx.select().from(schema.messages).where(eq(schema.messages.waMessageId, e.waMessageId)),
     );
-    const page = await withTenant(
-      app.db,
-      { agencyId: number.agencyId, companyIds: [number.companyId] },
-      (tx) => listMessages(tx, row?.conversationId as string),
+    const page = await withTenant(app.db, { companyIds: [number.companyId] }, (tx) =>
+      listMessages(tx, row?.conversationId as string),
     );
     expect(page.items.find((i) => i.id === row?.id)?.media?.status).toBe('too_large');
   });
@@ -277,7 +275,7 @@ describe('S1: the worker records the gateway result (criteria 3, 5)', () => {
       app.db,
       update(stored.waMessageId, { status: 'stored', key: 'kk', size: 4 }),
     );
-    const ctx = { agencyId: number.agencyId, companyIds: [number.companyId] };
+    const ctx = { companyIds: [number.companyId] };
     const items = async () => {
       const [row] = await withSystem(owner.db, (tx) =>
         tx

@@ -64,7 +64,6 @@ import {
   setNumberQueue,
   setNumberTyping,
   setReceivingPreference,
-  setSessionAgency,
   setSignaturePreference,
   stampReadReceipts,
   type Tx,
@@ -121,6 +120,7 @@ import type { RealtimeHub } from './realtime.js';
 import { registerSalesRoutes } from './sales-routes.js';
 import {
   type Auth,
+  agencyOf,
   authenticate,
   clientIp,
   isHttps,
@@ -154,7 +154,7 @@ export interface InboxDeps {
   answerByMs?: number;
   /** S3 and ffmpeg for inbox media (04-inbox-media); absent in tests that do not need them. */
   media?: MediaDeps;
-  /** Agency domains (52-agency-domains): `CUSTOM_DOMAIN_TARGET`, and the network in tests. */
+  /** Companies' domains (52-agency-domains): `CUSTOM_DOMAIN_TARGET`, and the network in tests. */
   domains?: { targetHost: string; net?: DomainNet };
   /** Knows who was erased, and marks who is (93-privacy); absent in tests that do not need it. */
   personKeys?: PersonKeys;
@@ -235,13 +235,15 @@ function meOf(
 ) {
   return {
     user: auth.session.user,
-    agencies: auth.access.agencies,
-    activeAgencyId: auth.access.activeAgencyId,
     // 48-screen-layout criterion 11: the default company is pre-selected by the pickers
-    companies: auth.access.companies.map((c) => ({ ...c, isDefault: defaults.includes(c.id) })),
-    isMaster: auth.access.isMaster,
+    companies: auth.access.companies.map(({ id, name, role }) => ({
+      id,
+      name,
+      role,
+      isDefault: defaults.includes(id),
+    })),
     isSuperAdmin: auth.session.isSuperAdmin,
-    canManageTeam: auth.access.isMaster || auth.access.companies.some((c) => c.role === 'admin'),
+    canManageTeam: auth.access.companies.some((c) => c.role === 'admin'),
     preferences: prefs,
     // 91-operation-mode: what the panel shows, never what a person may do
     mode,
@@ -339,21 +341,20 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     }
     // 06-white-label criterion 18, 80-company-brand 6: on a domain only its people get in, with
     // the same answer as a wrong password for everyone else.
-    const r = await requestAccess(db, req, user, null);
+    const r = await requestAccess(db, req, user);
     if (!r) {
       await recordFailure(redis, ip, email);
       return reply.code(401).send({ error: 'invalid_credentials' });
     }
     const { access, pin, isSuperAdmin } = r;
     const companyId = pin?.companyId ?? null;
-    const { token } = await createSession(db, user.id, access.activeAgencyId, undefined, companyId);
-    await auditLogin(db, user, access.activeAgencyId);
+    const { token } = await createSession(db, user.id, undefined, companyId);
+    await auditLogin(db, user);
     reply.header('set-cookie', sessionCookie(token, isHttps(req)));
     const session = {
       id: '',
       user: { id: user.id, name: user.name, email: user.email },
       isSuperAdmin,
-      activeAgencyId: access.activeAgencyId,
       companyId,
       expiresAt: new Date(),
     };
@@ -426,32 +427,10 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
   app.get(
     '/me/first-steps',
     authed(async (_req, reply, auth) => {
-      const { ctx, isMaster, companies } = auth.access;
-      const managed = companies.filter((c) => isMaster || c.role === 'admin').map((c) => c.id);
+      const { ctx, companies } = auth.access;
+      const managed = companies.filter((c) => c.role === 'admin').map((c) => c.id);
       if (!ctx || managed.length === 0) return reply.code(403).send({ error: 'forbidden' });
-      const person = { id: auth.session.user.id, isMaster };
-      return withTenant(db, isMaster ? { ...ctx, companyIds: '*' } : ctx, (tx) =>
-        firstSteps(tx, person, managed),
-      );
-    }),
-  );
-
-  app.post(
-    '/me/agency',
-    authed(async (req, reply, auth) => {
-      const body = z.object({ agencyId: uuid }).safeParse(req.body);
-      if (
-        !body.success ||
-        !auth.access.agencies.some((a) => a.id === body.data.agencyId) ||
-        (auth.pin && auth.pin.agencyId !== body.data.agencyId)
-      ) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
-      await setSessionAgency(db, auth.session.id, body.data.agencyId);
-      const user = { id: auth.session.user.id, isSuperAdmin: auth.session.isSuperAdmin };
-      const r = await requestAccess(db, req, user, body.data.agencyId);
-      if (!r) return unauthenticated(reply);
-      return me({ ...auth, access: r.access });
+      return withTenant(db, ctx, (tx) => firstSteps(tx, auth.session.user.id, managed));
     }),
   );
 
@@ -760,11 +739,11 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
         .safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
       const role = roleIn(auth.access, body.data.companyId);
-      if (!role || !auth.access.activeAgencyId) throw new InboxError(404, 'not_found');
+      if (!role) throw new InboxError(404, 'not_found');
       if (role !== 'admin') throw new InboxError(403, 'forbidden');
-      const agencyId = auth.access.activeAgencyId;
+      const agencyId = agencyOf(auth.access, body.data.companyId);
       const row = await scoped(auth, async (tx) => {
-        await assertNumberRoom(tx, agencyId, body.data.companyId);
+        await assertNumberRoom(tx, body.data.companyId);
         const n = await addNumber(tx, agencyId, body.data.companyId, body.data.label);
         await audit(tx, auth.session.user, {
           agencyId,

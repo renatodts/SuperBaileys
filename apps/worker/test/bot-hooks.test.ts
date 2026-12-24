@@ -86,7 +86,6 @@ beforeAll(async () => {
     id: ids.user,
     name: 'Admin',
     agencyId: number.agencyId,
-    isMaster: false,
     roleIn: () => 'admin' as const,
   };
   const flow: Flow = {
@@ -94,23 +93,19 @@ beforeAll(async () => {
     start: 'fim',
     steps: { fim: { type: 'end', text: 'Pedido {{pedido}} pago' } },
   };
-  webhookId = await withTenant(
-    app.db,
-    { agencyId: number.agencyId, companyIds: [number.companyId] },
-    async (tx) => {
-      const agent = await createAgent(tx, actor, { companyId: number.companyId, name: 'Avisos' });
-      // the webhook that gives `pedido` is made after the flow
-      await updateAgent(tx, actor, agent.id, { active: true, flow }, { checkVariables: false });
-      const w = await createWebhook(tx, actor, cipher, agent.id, {
-        name: 'Pedido pago',
-        numberId: number.id,
-        phonePath: 'telefone',
-        vars: [{ path: 'pedido', name: 'pedido' }],
-        allowNew: true,
-      });
-      return w.id;
-    },
-  );
+  webhookId = await withTenant(app.db, { companyIds: [number.companyId] }, async (tx) => {
+    const agent = await createAgent(tx, actor, { companyId: number.companyId, name: 'Avisos' });
+    // the webhook that gives `pedido` is made after the flow
+    await updateAgent(tx, actor, agent.id, { active: true, flow }, { checkVariables: false });
+    const w = await createWebhook(tx, actor, cipher, agent.id, {
+      name: 'Pedido pago',
+      numberId: number.id,
+      phonePath: 'telefone',
+      vars: [{ path: 'pedido', name: 'pedido' }],
+      allowNew: true,
+    });
+    return w.id;
+  });
 });
 afterAll(async () => {
   await Promise.all(workers.map((w) => w.close()));

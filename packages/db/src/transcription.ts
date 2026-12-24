@@ -7,7 +7,7 @@ import { notAutomatic } from './automatic.js';
 import type { Db, Tx } from './client.js';
 import { type Changed, InboxError } from './inbox.js';
 import { aiConnections, aiTranscription, aiUsage, messages } from './schema.js';
-import { withTenant } from './tenant.js';
+import { agencyOfCompany, withTenant } from './tenant.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
 // Audio transcription (27-audio-transcription, AD-046). The setting is one row per company; the
@@ -291,7 +291,7 @@ export async function putTranscriptionSetting(
       .where(eq(aiTranscription.id, existing.id));
   } else {
     await tx.insert(aiTranscription).values({
-      agencyId: a.agencyId,
+      agencyId: await agencyOfCompany(tx, companyId),
       companyId,
       enabled: input.enabled,
       connectionId: conn.id,
@@ -309,7 +309,7 @@ async function auditSetting(
   detail: { enabled: boolean; connection: string | null; cleared?: true; wasEnabled?: true },
 ): Promise<void> {
   await audit(tx, a, {
-    agencyId: a.agencyId,
+    agencyId: await agencyOfCompany(tx, companyId),
     companyId,
     action: 'transcription.update',
     targetType: 'company',
@@ -419,7 +419,7 @@ export async function autoTranscription(
   appDb: Db,
   ref: { agencyId: string; companyId: string; messageId: string },
 ): Promise<TranscribeJobRef | null> {
-  return withTenant(appDb, { agencyId: ref.agencyId, companyIds: [ref.companyId] }, (tx) =>
+  return withTenant(appDb, { companyIds: [ref.companyId] }, (tx) =>
     queueTranscription(tx, ref.messageId),
   );
 }
@@ -449,7 +449,7 @@ export async function prepareTranscription(
 ): Promise<PreparedTranscription> {
   return withTenant(
     appDb,
-    { agencyId: job.agencyId, companyIds: [job.companyId] },
+    { companyIds: [job.companyId] },
     async (tx): Promise<PreparedTranscription> => {
       const [m] = await tx
         .select({
@@ -597,7 +597,7 @@ export async function applyTranscription(
   result: TranscriptionResult,
   meta: TranscriptionMeta,
 ): Promise<Changed | null> {
-  return withTenant(appDb, { agencyId: job.agencyId, companyIds: [job.companyId] }, async (tx) => {
+  return withTenant(appDb, { companyIds: [job.companyId] }, async (tx) => {
     const [m] = await tx
       .select({ conversationId: messages.conversationId, deletedAt: messages.deletedAt })
       .from(messages)

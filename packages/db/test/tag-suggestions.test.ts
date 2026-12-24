@@ -71,7 +71,7 @@ const id = { agency: '', x: '', y: '', number: '', admin: '', ana: '', conn: '' 
 
 const system = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2], companyIds = [id.x]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds }, fn);
+  withTenant(app.db, { companyIds }, fn);
 const code = (c: string) => expect.objectContaining({ code: c });
 const base = () => ({ agencyId: id.agency, companyId: id.x });
 
@@ -729,7 +729,7 @@ describe('S3: similar tags', () => {
       contacts: 1,
     });
     // the agent that had both can still be saved
-    const master = { ...admin, id: id.admin, agencyId: id.agency, isMaster: true };
+    const master = { ...admin, id: id.admin, agencyId: id.agency };
     await inX((tx) => updateAiAgent(tx, master as never, s.agent, { name: 'Vendas 2' }));
     await expect(inX((tx) => mergeTags(tx, admin, s.pair, s.keep))).rejects.toEqual(
       code('not_found'),

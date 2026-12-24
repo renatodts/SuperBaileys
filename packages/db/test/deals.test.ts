@@ -64,9 +64,9 @@ afterAll(async () => {
 });
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: ids.agency, companyIds: [ids.x] }, fn);
+  withTenant(app.db, { companyIds: [ids.x] }, fn);
 const inY = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: ids.agency, companyIds: [ids.y] }, fn);
+  withTenant(app.db, { companyIds: [ids.y] }, fn);
 
 describe('funnel tables', () => {
   it('a tenant scoped to company X reads no pipeline, stage or deal of company Y (33)', async () => {

@@ -22,7 +22,7 @@ it('hears events when it subscribes before the connection is ready, and after a 
   const companyId = randomUUID();
   let heard = 0;
   hub.add({
-    ctx: { agencyId, companyIds: '*' },
+    ctx: { companyIds: [companyId] },
     send: () => {
       heard += 1;
     },

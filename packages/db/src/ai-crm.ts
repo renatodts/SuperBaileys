@@ -141,7 +141,7 @@ const cutAudit = (raw: unknown) => {
   return typeof v === 'string' ? clip(v, AUDIT_VALUE_MAX + 1) : v;
 };
 
-const ctxOf = (r: AiTurnRef) => ({ agencyId: r.agencyId, companyIds: [r.companyId] });
+const ctxOf = (r: AiTurnRef) => ({ companyIds: [r.companyId] });
 
 type Contact = typeof contacts.$inferSelect;
 

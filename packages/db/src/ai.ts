@@ -9,7 +9,7 @@ import {
 } from '@superbaileys/ai/rules';
 import { AUTOFILL_TOOLS, resolveTools } from '@superbaileys/bot-engine';
 import { and, asc, count, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
-import { type AuditActor, audit } from './accounts.js';
+import { type AuditActor, audit, LATER_AGENCY } from './accounts.js';
 import {
   agentMcpPicks,
   agentMcpView,
@@ -70,10 +70,7 @@ export const IMAGE_MODELS_MAX = 50;
 export interface AiActor {
   id: string;
   name: string;
-  /** The caller's active agency. */
-  agencyId: string;
-  isMaster: boolean;
-  /** Role in a company (masters: admin). */
+  /** Role in a company. */
   roleIn: (companyId: string) => CompanyRole | null;
 }
 
@@ -102,7 +99,6 @@ export interface ConnectionItem {
 export interface ConnectionWorkspace {
   id: string;
   name: string;
-  agency: string;
 }
 
 export interface ConnectionChoice {
@@ -134,7 +130,7 @@ export const keyAad = (id: string) => `ai_connections:${id}:api_key`;
 /** Those of `companyIds` that the caller administers; 403 without any (criterion 9). */
 function administered(a: AiActor, companyIds: string[]): string[] {
   const ids = companyIds.filter((c) => a.roleIn(c) === 'admin');
-  if (ids.length === 0 && !a.isMaster) throw new InboxError(403, 'forbidden');
+  if (ids.length === 0) throw new InboxError(403, 'forbidden');
   return ids;
 }
 
@@ -357,11 +353,11 @@ export async function platformConnections(
     .from(aiConnections)
     .orderBy(asc(aiConnections.name), asc(aiConnections.id));
   const workspaces = await tx
-    .select({ id: companies.id, name: companies.name, agency: agencies.name })
+    .select({ id: companies.id, name: companies.name })
     .from(companies)
     .innerJoin(agencies, eq(agencies.id, companies.agencyId))
     .where(and(eq(companies.status, 'active'), eq(agencies.status, 'active')))
-    .orderBy(asc(companies.name), asc(agencies.name), asc(companies.id));
+    .orderBy(asc(companies.name), asc(companies.id));
   return { connections: await itemsOf(tx, cfg, rows), workspaces };
 }
 
@@ -386,7 +382,7 @@ async function nameTaken(tx: Tx, name: string, except?: string) {
   return rows.some((r) => r.id !== except);
 }
 
-/** In Personal the one workspace may use it at once; in the other modes, none until allowed. */
+/** In Personal the one workspace may use it at once; in the other mode, none until allowed. */
 export async function createConnection(
   tx: Tx,
   a: AuditActor,
@@ -411,7 +407,11 @@ export async function createConnection(
   if (Number(n) >= CONNECTION_LIMIT) throw new InboxError(409, 'limit_reached');
   if (await nameTaken(tx, name)) throw new InboxError(409, 'name_taken');
   // the version before finds it only through its organization, if there is just one
-  const owners = await tx.select({ id: agencies.id }).from(agencies).limit(2);
+  const owners = await tx
+    .select({ id: agencies.id })
+    .from(agencies)
+    .where(ne(agencies.id, LATER_AGENCY))
+    .limit(2);
   const [row] = await tx
     .insert(aiConnections)
     .values({
@@ -438,7 +438,7 @@ export async function createConnection(
       .returning();
     if (withKey) stored = withKey;
   }
-  if ((await getMode(tx)) === 'individual') {
+  if ((await getMode(tx)) === 'personal') {
     await tx.insert(workspaceAiConnections).select(
       tx
         .select({

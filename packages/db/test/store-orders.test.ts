@@ -52,9 +52,9 @@ let master: AiActor & Actor;
 const GONE = '99999999-9999-4999-8999-999999999999';
 
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 const inBoth = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x, id.y] }, fn);
+  withTenant(app.db, { companyIds: [id.x, id.y] }, fn);
 const asOwner = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
 beforeAll(async () => {
@@ -148,7 +148,7 @@ const order = (over: Partial<StoreOrder> = {}): StoreOrder => ({
 });
 const receive = (over: Partial<StoreOrder> = {}, storeId = id.store) => {
   const companyIds = [storeId === id.store ? id.x : id.y];
-  return withTenant(app.db, { agencyId: id.agency, companyIds }, async (tx) => {
+  return withTenant(app.db, { companyIds }, async (tx) => {
     const s = await storeToReceive(tx, cipher, storeId);
     if (!s) throw new Error('no store');
     return receiveOrder(tx, s, order(over));
@@ -308,7 +308,7 @@ describe('receiving', () => {
   it('is closed by RLS', async () => {
     expect(await findRlsGaps(owner.sql)).toEqual([]);
     await receive();
-    const other = await withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, (tx) =>
+    const other = await withTenant(app.db, { companyIds: [id.y] }, (tx) =>
       tx.select().from(storeOrders),
     );
     expect(other).toEqual([]);

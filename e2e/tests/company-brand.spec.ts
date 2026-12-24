@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_MASTER_EMAIL, E2E_PASSWORD, E2E_SUPER_EMAIL } from '../fixtures.js';
+import { E2E_MANAGER_EMAIL, E2E_PASSWORD, E2E_SUPER_EMAIL } from '../fixtures.js';
 
 // 80-company-brand: the brand of a company in Settings › Brand and domain, and the invitation that carries it.
 
@@ -18,11 +18,11 @@ const overflow = (page: Page) =>
 const place = (page: Page) => page.getByRole('main').getByRole('combobox', { name: 'Workspace' });
 const appName = (page: Page) => page.getByRole('textbox', { name: 'Nome do app' });
 
-test('a master sets the brand of a company, and its invitation carries it (criteria 1, 3, 9, 13)', async ({
+test('an admin sets the brand of a company, and its invitation carries it (criteria 1, 3, 9, 13)', async ({
   page,
   browser,
 }, info) => {
-  await login(page, E2E_MASTER_EMAIL);
+  await login(page, E2E_MANAGER_EMAIL);
   await openBrand(page);
   await expect(place(page).locator('option')).toHaveCount(2);
   await place(page).selectOption({ label: 'Outra Empresa' });
@@ -35,7 +35,7 @@ test('a master sets the brand of a company, and its invitation carries it (crite
   await page.getByRole('button', { name: 'Salvar' }).click();
   await again;
 
-  // it comes back to the same company; the master's own panel keeps the default brand
+  // it comes back to the same company; the admin's own panel keeps the default brand
   await page.waitForURL(/tab=brand&company=/);
   await expect(place(page).locator('option:checked')).toHaveText('Outra Empresa');
   await expect(appName(page)).toHaveValue(name);
@@ -108,7 +108,6 @@ test('an account that exists joins with its password on a custom domain (break H
   await page.route('**/api/invitations/*', (route) =>
     route.fulfill({
       json: {
-        agencyName: 'Organização',
         companyName: 'Loja',
         role: 'agent',
         email: 'bia@e2e.test',

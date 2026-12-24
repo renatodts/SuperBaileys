@@ -419,14 +419,14 @@ export function PickBones() {
 }
 
 /** The operation modes as cards (`ModeCards`). */
-export function ModeBones({ n = 2 }: { n?: number }) {
+export function ModeBones() {
   return (
     <div className="mode-cards">
       <div className="mode-legend">
         <Bone w={150} />
       </div>
       <div>
-        <Bones n={n}>
+        <Bones n={2}>
           {() => (
             // the real card is a label around its control
             <div className="mode-card mode-shape">

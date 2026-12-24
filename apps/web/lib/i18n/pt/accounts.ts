@@ -4,7 +4,6 @@ export const accounts: Record<keyof typeof en, string> = {
   agencyMaster: 'Master da organização',
   companyAdmin: 'Admin do workspace',
   attendant: 'Atendente',
-  companies: 'workspaces',
   numbers: 'números do WhatsApp',
   users: 'pessoas',
   thisLinkIsValidFor7: 'Este link vale por 7 dias e só aparece agora.',
@@ -12,16 +11,11 @@ export const accounts: Record<keyof typeof en, string> = {
   thisInvitationHasExpiredWasAlready:
     'Este convite expirou, já foi usado ou foi cancelado. Peça um novo a quem convidou você.',
   aFewDaysFromNow: 'alguns dias',
-  thisIdentifierIsAlreadyInUse: 'Este identificador já está em uso',
   thisPersonAlreadyHasThisAccess: 'Essa pessoa já tem esse acesso.',
-  theAgencyNeedsAtLeastOne: 'A organização precisa de pelo menos um master.',
   thisCompanyNeedsAtLeastOne:
-    'Este workspace precisa de pelo menos um admin. Peça ao master da organização para tornar outra pessoa admin primeiro.',
-  thisInvitationCantBeAcceptedNow:
-    'Este convite não pode ser aceito agora porque a organização está bloqueada. Fale com quem convidou você.',
+    'Este workspace precisa de pelo menos um admin. Torne outra pessoa admin primeiro.',
   thisInvitationCantBeAcceptedNow2:
     'Este convite não pode ser aceito agora porque o workspace foi arquivado. Fale com quem convidou você.',
-  thisPersonIsntInTheAgency: 'Essa pessoa ainda não está na organização. Envie um convite.',
   useUpTo40CharactersIn: 'Use até 40 caracteres na assinatura, sem *, _, ~ ou crase.',
   thePasswordNeedsAtLeast12: 'A senha precisa ter pelo menos 12 caracteres.',
   currentPasswordIsIncorrect: 'Senha atual incorreta.',
@@ -214,4 +208,6 @@ export const accounts: Record<keyof typeof en, string> = {
   whoVerifiedTheDomainForCompany: '{who} verificou o domínio {domain} do workspace {company}',
   whoCanceledTheDomainForCompany:
     '{who} cancelou o cadastro do domínio {domain} do workspace {company}',
+  masterInvitationEnded:
+    'Este convite não vale mais, porque as organizações deixaram de existir. Peça a quem convidou você um convite para um workspace.',
 };

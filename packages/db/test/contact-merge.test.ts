@@ -107,7 +107,7 @@ afterAll(async () => {
 
 const system = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2], companyIds = [id.x]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds }, fn);
+  withTenant(app.db, { companyIds }, fn);
 
 beforeEach(async () => {
   await system(async (tx) => {
@@ -456,7 +456,7 @@ describe('conversations (criteria 5, 6, 9, 11, 25)', () => {
     await setConv(v2, { botHold: true });
     await merge(a, b);
     expect(await conv(v1)).toMatchObject({ botHold: true, autoAssignedHold: true });
-    await distributeAgency(app.db, { agencyId: id.agency, companyIds: [id.x] }, []);
+    await distributeAgency(app.db, { companyIds: [id.x] }, []);
     expect(await conv(v1)).toMatchObject({ status: 'waiting', botHold: true });
   });
 

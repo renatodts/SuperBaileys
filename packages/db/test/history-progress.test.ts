@@ -183,9 +183,7 @@ describe('the stored request states of each number (criteria 5, 6)', () => {
     await mk('exhausted', new Date(NOW.getTime() - MIN));
     const old = await mk('requested', new Date(NOW.getTime() - 25 * HOUR));
 
-    const onlyX = await withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, (tx) =>
-      numbersHistory(tx, NOW),
-    );
+    const onlyX = await withTenant(app.db, { companyIds: [id.x] }, (tx) => numbersHistory(tx, NOW));
     expect(onlyX.map((r) => r.numberId)).toEqual([id.nx]);
     const r = onlyX[0];
     expect(r?.pendingFresh).toBe(1);
@@ -195,7 +193,7 @@ describe('the stored request states of each number (criteria 5, 6)', () => {
     expect(r?.failed).toBe(1);
     expect(r?.numberStatus).toBe('connected');
 
-    const both = await withTenant(app.db, { agencyId: id.agency, companyIds: [id.x, id.y] }, (tx) =>
+    const both = await withTenant(app.db, { companyIds: [id.x, id.y] }, (tx) =>
       numbersHistory(tx, NOW),
     );
     expect(both.map((x) => x.numberId).sort()).toEqual([id.nx, id.ny].sort());

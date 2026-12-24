@@ -1529,7 +1529,7 @@ describe('21-ai-review-fixes: the model list is rate-limited (criteria 8, 9)', (
       redis.del(
         ...[0, 1].flatMap((d) => [
           ...limitKeys.map((k) => `${k}:${minute + d}`),
-          `ai:models:agency:${id.a}:${minute + d}`,
+          `ai:models:connection:${connId}:${minute + d}`,
         ]),
       );
     await del();
@@ -1549,10 +1549,10 @@ describe('21-ai-review-fixes: the model list is rate-limited (criteria 8, 9)', (
       expect(refused.statusCode).toBe(429);
       expect(refused.json().error).toBe('models_rate_limited');
       expect(lists() - before).toBe(30);
-      // the 11 refused calls did not count against the agency
-      expect(await redis.get(`ai:models:agency:${id.a}:${Math.floor(Date.now() / 60_000)}`)).toBe(
-        '30',
-      );
+      // the 11 refused calls did not count against the connection
+      expect(
+        await redis.get(`ai:models:connection:${connId}:${Math.floor(Date.now() / 60_000)}`),
+      ).toBe('30');
       // a limited user still gets 404 for a connection they cannot see: access comes first
       expect(
         (await bruno.get('/ai-connections/00000000-0000-4000-8000-000000000000/models')).statusCode,

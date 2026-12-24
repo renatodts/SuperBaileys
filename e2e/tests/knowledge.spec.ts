@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
 import {
   addConnection,
-  E2E_MASTER_EMAIL,
+  E2E_MANAGER_EMAIL,
   E2E_PASSWORD,
   moreOption,
   seeded,
@@ -80,7 +80,7 @@ test('an admin adds a text, an agent searches it in "Test", then it is deleted (
   const tag = info.project.name;
   const { companyId } = seeded();
   const title = `Trocas ${tag}`;
-  await login(page, E2E_MASTER_EMAIL);
+  await login(page, E2E_MANAGER_EMAIL);
 
   await page.goto('/bots/knowledge');
   const tabs = page.getByRole('navigation', { name: 'Agentes de IA' });

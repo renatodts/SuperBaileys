@@ -52,7 +52,7 @@ export function weakColor(hex: string): string {
 export const brandVars = (b: Brand) =>
   ({ '--brand': b.color, '--brand-weak': weakColor(b.color) }) as Record<string, string>;
 
-/** The same link on a company's or the agency's own domain (criteria 20, 24), or null. */
+/** The same link on a company's own domain (criteria 20, 24), or null. */
 export function domainLink(domain: string | null | undefined, url: string): string | null {
   if (!domain) return null;
   try {
@@ -67,11 +67,10 @@ export function domainLink(domain: string | null | undefined, url: string): stri
 export const domainLinkLabel = (tr: Translate) => tr('shell.onTheCustomDomainOnceDns');
 
 /**
- * A master whose agency has no active company: `canWork` lets them in, but a page that opens on a
- * company has none to read and must say so instead of loading for ever.
+ * A page that opens on a company has none to read for a person in none, and must say so instead of
+ * loading for ever.
  */
 export const lacksCompany = (me: Pick<Me, 'companies'>) => me.companies.length === 0;
 
 /** Conversations and Numbers only for someone who can work in a company (criterion 26). */
-export const canWork = (me: Pick<Me, 'activeAgencyId' | 'companies' | 'isMaster'>) =>
-  !!me.activeAgencyId && (me.companies.length > 0 || me.isMaster);
+export const canWork = (me: Pick<Me, 'companies'>) => me.companies.length > 0;

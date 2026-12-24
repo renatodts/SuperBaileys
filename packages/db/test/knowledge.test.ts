@@ -35,18 +35,16 @@ let owner: DbHandle;
 let app: DbHandle;
 const id = { agency: '', other: '', x: '', y: '', z: '' };
 
-const actor = (roles: Record<string, 'admin' | 'agent'>, isMaster = false): AiActor => ({
+const actor = (roles: Record<string, 'admin' | 'agent'>): AiActor => ({
   id: null as unknown as string,
   name: 'Ana',
-  agencyId: id.agency,
-  isMaster,
   roleIn: (c) => roles[c] ?? null,
 });
 const adminX = () => actor({ [id.x]: 'admin' });
 const inX = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.x] }, fn);
+  withTenant(app.db, { companyIds: [id.x] }, fn);
 const inY = <T>(fn: Parameters<typeof withTenant<T>>[2]) =>
-  withTenant(app.db, { agencyId: id.agency, companyIds: [id.y] }, fn);
+  withTenant(app.db, { companyIds: [id.y] }, fn);
 const sys = <T>(fn: Parameters<typeof withSystem<T>>[1]) => withSystem(owner.db, fn);
 
 const addText = (title: string, content: string, companyId = id.x) =>
@@ -343,12 +341,13 @@ describe('limits (criterion 4)', () => {
       await tx.insert(kbDocuments).values(rows);
     });
     const r = await refused(
-      withTenant(app.db, { agencyId: id.other, companyIds: [id.z] }, (tx) =>
-        createDocument(
-          tx,
-          { ...actor({ [id.z]: 'admin' }), agencyId: id.other },
-          { companyId: id.z, source: 'text', title: 'Outro', content: 'x' },
-        ),
+      withTenant(app.db, { companyIds: [id.z] }, (tx) =>
+        createDocument(tx, actor({ [id.z]: 'admin' }), {
+          companyId: id.z,
+          source: 'text',
+          title: 'Outro',
+          content: 'x',
+        }),
       ),
     );
     expect(r).toBe('409 kb_limit');
@@ -405,7 +404,7 @@ describe('search_knowledge (criteria 8-13)', () => {
         .returning();
       return co?.id as string;
     });
-    const empty = await withTenant(app.db, { agencyId: id.agency, companyIds: [emptyCo] }, (tx) =>
+    const empty = await withTenant(app.db, { companyIds: [emptyCo] }, (tx) =>
       toolSetup(tx, emptyCo, { ...choice, toolsOff: ['calculator', 'read_page'] }, []),
     );
     expect(empty.offered).toEqual(['date_time']);

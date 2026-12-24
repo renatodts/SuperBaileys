@@ -363,7 +363,7 @@ export async function botSayStep(
   ref: SayRef,
   now: Date = new Date(),
 ): Promise<SayOutcome> {
-  return withTenant(appDb, { agencyId: ref.agencyId, companyIds: [ref.companyId] }, async (tx) => {
+  return withTenant(appDb, { companyIds: [ref.companyId] }, async (tx) => {
     const [c] = await tx
       .select()
       .from(conversations)
@@ -472,7 +472,7 @@ export async function markSayQueued(
   appDb: Db,
   ref: Pick<SayRef, 'agencyId' | 'companyId' | 'messageId'>,
 ): Promise<void> {
-  await withTenant(appDb, { agencyId: ref.agencyId, companyIds: [ref.companyId] }, async (tx) => {
+  await withTenant(appDb, { companyIds: [ref.companyId] }, async (tx) => {
     await tx
       .update(messages)
       .set({

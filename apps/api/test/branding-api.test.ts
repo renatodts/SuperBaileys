@@ -42,7 +42,7 @@ let ip = 0;
 const nextIp = () => `10.77.${Math.floor(++ip / 250)}.${ip % 250}`;
 const id = { a: '', b: '', x: '', z: '' };
 
-/** Company X's brand, which its admin Carla and the master Mario edit. */
+/** Company X's brand, which its admins Carla and Mario edit. */
 const BASE = () => `/account/companies/${id.x}/branding`;
 
 const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(100, 1)]);
@@ -162,7 +162,7 @@ describe('S1: name and colour (criteria 1-7)', () => {
     });
   });
 
-  it('a master saves name and colour; who works there sees them (criteria 1, 3)', async () => {
+  it('an admin saves name and colour; who works there sees them (criteria 1, 3)', async () => {
     cookies.mario = await login('mario');
     const r = await as(cookies.mario).send('PATCH', BASE(), {
       appName: ' Agência Sol ',
@@ -195,10 +195,10 @@ describe('S1: name and colour (criteria 1-7)', () => {
     expect(extra.statusCode).toBe(400);
   });
 
-  it('another agency gets 404, no session 401 (criteria 6, 7)', async () => {
+  it('the admin of another company gets 403, no session 401 (criteria 6, 7)', async () => {
     cookies.bea = await login('bea');
-    expect((await as(cookies.bea).get(BASE())).statusCode).toBe(404);
-    expect((await as(cookies.bea).send('PATCH', BASE(), { appName: 'X' })).statusCode).toBe(404);
+    expect((await as(cookies.bea).get(BASE())).statusCode).toBe(403);
+    expect((await as(cookies.bea).send('PATCH', BASE(), { appName: 'X' })).statusCode).toBe(403);
     expect((await as().get(BASE())).statusCode).toBe(401);
     expect((await as(cookies.bea).get('/branding')).json().appName).toBe('SuperBaileys');
   });
@@ -284,11 +284,11 @@ describe('S2: logo (criteria 9-12)', () => {
     expect(before).not.toBeNull();
   });
 
-  it('another agency may not upload; removing the logo answers null and 404s the file (criteria 6, 11, 12)', async () => {
+  it('the admin of another company may not upload; removing the logo answers null and 404s the file (criteria 6, 11, 12)', async () => {
     const r = await as(cookies.bea).send('PUT', `${BASE()}/logo`, PNG, {
       'content-type': 'image/png',
     });
-    expect(r.statusCode).toBe(404);
+    expect(r.statusCode).toBe(403);
     const del = await as(cookies.mario).send('DELETE', `${BASE()}/logo`);
     expect([del.statusCode, del.json().logoUrl]).toEqual([200, null]);
     expect((await as().get(`/branding/logo/company/${id.x}`)).statusCode).toBe(404);
@@ -318,10 +318,10 @@ describe('the old domain of an agency (criteria 15-19; 118 criterion 10)', () =>
     expect(r).toMatchObject({ agencyId: id.a, appName: 'Agência Sol', pinned: true });
   });
 
-  it('only the agency people log in there, landing in it (criterion 18)', async () => {
+  it('only its people log in there, and see what it held alone (criterion 18)', async () => {
     cookies.duoSol = await login('duo', SOL);
     const me = (await as(cookies.duoSol, SOL).get('/me')).json();
-    expect(me.activeAgencyId).toBe(id.a);
+    expect(me.companies.map((c: { id: string }) => c.id)).toEqual([id.x]);
     for (const n of ['bea', 'root']) {
       const r = await as(undefined, SOL).send('POST', '/auth/login', {
         email: email(n),
@@ -332,17 +332,12 @@ describe('the old domain of an agency (criteria 15-19; 118 criterion 10)', () =>
     }
   });
 
-  it('switching agency there is refused (criterion 19)', async () => {
-    const r = await as(cookies.duoSol, SOL).send('POST', '/me/agency', { agencyId: id.b });
-    expect(r.statusCode).toBe(404);
-  });
-
-  it('a session that loses the agency is logged out there, never moved (criterion 18a)', async () => {
+  it('a session that loses its companies is logged out there, never moved (criterion 18a)', async () => {
     await withSystem(owner.db, (tx) =>
       tx.update(schema.agencies).set({ status: 'blocked' }).where(eq(schema.agencies.id, id.a)),
     );
     expect((await as(cookies.duoSol, SOL).get('/me')).statusCode).toBe(401);
-    // the blocked agency still shows its brand (criterion 17), nobody logs in (18)
+    // the blocked organization still shows its brand (criterion 17), nobody logs in (18)
     expect((await as(undefined, SOL).get('/branding')).json().appName).toBe('Agência Sol');
     const r = await as(undefined, SOL).send('POST', '/auth/login', {
       email: email('mario'),
@@ -355,9 +350,10 @@ describe('the old domain of an agency (criteria 15-19; 118 criterion 10)', () =>
     expect((await as(cookies.duoSol, SOL).get('/me')).statusCode).toBe(200);
   });
 
-  it('another agency invitation is not found on the domain (criterion 18b)', async () => {
-    const inv = await as(cookies.root).send('POST', `/admin/agencies/${id.b}/invitations`, {
+  it('the invitation of another company is not found on the domain (criterion 18b)', async () => {
+    const inv = await as(cookies.root).send('POST', `/admin/workspaces/${id.z}/invitations`, {
       email: email('newbie'),
+      role: 'admin',
     });
     expect(inv.statusCode).toBe(201);
     const token = inv.json().token as string;
@@ -372,9 +368,9 @@ describe('the old domain of an agency (criteria 15-19; 118 criterion 10)', () =>
       .from(schema.users)
       .where(eq(schema.users.email, email('newbie')));
     expect(u).toBeUndefined();
-    // on the main host it works, with the default brand (criterion 23)
+    // on the main host it works, with what the company shows (criterion 23)
     const view = (await as().get(`/invitations/${token}`)).json();
-    expect(view.brand).toMatchObject({ companyId: null, appName: 'SuperBaileys' });
+    expect(view.brand).toMatchObject({ companyId: id.z, appName: 'SuperBaileys' });
   });
 
   it('the invitation view carries the brand of the company (criterion 23)', async () => {

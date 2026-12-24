@@ -79,7 +79,7 @@ export function createMcpTurn(
   const status = async (e: McpEntry, code: string) => {
     if (e.global) return;
     // the runtime role may write company rows only; its own transaction (break H1)
-    await withTenant(db, { agencyId: ref.agencyId, companyIds: [ref.companyId] }, (tx) =>
+    await withTenant(db, { companyIds: [ref.companyId] }, (tx) =>
       recordMcpStatus(tx, e.serverId, code),
     ).catch(() => undefined);
   };

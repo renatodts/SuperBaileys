@@ -13,7 +13,8 @@ were tried on the rehearsal; the ones for a first install, connections, live pag
 and moves with the rest: `service-border.ts`, `trace.ts`, `reply-check.ts`, `ai_agents.check_replies` and the source `check` of
 `ai_usage`. None adds a table or a level, so the shape below stands. Other threads merge between stages; the rename (S5) runs alone.
 **Progress:** S0 on `main` (pull request 184). S1 went in two: hidden items (186), then connections (187). S2 went in two: brand and
-domains (188), then limits; the modes moved to S3. See the notes at the end.
+domains (188), then limits (189); the modes moved to S3, which removed the organizations from the access and the screens. See the notes at
+the end.
 
 ## Request
 
@@ -331,3 +332,18 @@ ids. It still needs Renato's yes, and S7 works without it.
 - **Review** (fresh agent): 1 high, 1 medium, 2 low, all taken but one: a workspace made later starts with the old limits of its
   organization, which ends in S3. **Visual review:** two rounds, the last with the three passing. `pnpm compat:check`: 2,214 tests, the one
   expected failure.
+
+## S3, what was built
+
+- Access by workspace alone (migration 0084): `withTenant` sets `app.workspace_ids`, and each table has a second policy that reads only it.
+  The policies of v0.1.0 stay beside them, so each version sees only its own scope; there is no `*` any more.
+- Masters became admins of every workspace of their organization, with what they were before in `company_members.before_master`: a trigger
+  follows v0.1.0 when it adds or removes a master meanwhile. Workspaces of a blocked organization were archived, with a line in the log.
+- Settings › Platform › Workspaces makes, renames, limits, archives and brings back a workspace, and shows, invites and removes its admins.
+  Settings › Workspace has the name and the log of one. The Organization category, the pickers and the masters are gone; old addresses
+  lead to the new place. An invitation to be a master answers that it ended.
+- Modes are `personal` and `workspaces` in the api and on screen; the database keeps the old ids until S7.
+- The inbox list with 300,000 conversations in 50 workspaces takes 51 ms for a person in two of them, by the new index on the workspace.
+  v0.1.0 reads the table whole during its last minutes (515 ms), since an index can't serve its rule beside the new one.
+- Left for S4: the page of v0.1.0 that is still open beside the new api. Left for S5: the triggers of criterion 26 and the ones that fill the
+  old organization.

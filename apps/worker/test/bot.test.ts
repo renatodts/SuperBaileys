@@ -89,7 +89,7 @@ beforeAll(async () => {
   });
   number = (await createWaNumber(owner.db, { companyId, label: 'n' })) as WaNumber;
   const actor: Actor = { id: randomUUID(), name: 'Admin', roleIn: () => 'admin' };
-  const scope = { agencyId: number.agencyId, companyIds: [companyId] };
+  const scope = { companyIds: [companyId] };
   // audit rows need a real user id or null: use a null-id actor through a fresh user
   const [u] = await withSystem(owner.db, (tx) =>
     tx

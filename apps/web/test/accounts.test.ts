@@ -4,25 +4,22 @@ import {
   type AccountDetails,
   accountErrorText,
   accountStats,
-  agencyAccess,
   auditSentence,
   auditTime,
   companiesToAdd,
-  invitableRoles,
   inviteLink,
   limitText,
   parseLimitInput,
   permissionText,
   safeNext,
-  slugify,
 } from '../lib/accounts';
 import { forward } from '../lib/proxy';
 import { pt } from './tr';
 
 describe('account wording (05-accounts)', () => {
   it('limit messages (criteria 13, 14)', () => {
-    expect(limitText(pt, 'companies', 2)).toBe(
-      'Limite de workspaces atingido (2). Fale com o administrador da plataforma.',
+    expect(limitText(pt, 'users', 2)).toBe(
+      'Limite de pessoas atingido (2). Fale com o administrador da plataforma.',
     );
     expect(accountErrorText(pt, 'limit_reached', { limit: 'numbers', max: 1 })).toBe(
       'Limite de números do WhatsApp atingido (1). Fale com o administrador da plataforma.',
@@ -30,11 +27,7 @@ describe('account wording (05-accounts)', () => {
   });
 
   it('error sentences the plan quotes (criteria 5, 19, 23, 25, 26)', () => {
-    expect(accountErrorText(pt, 'slug_taken')).toBe('Este identificador já está em uso');
     expect(accountErrorText(pt, 'already_member')).toBe('Essa pessoa já tem esse acesso.');
-    expect(accountErrorText(pt, 'last_master')).toBe(
-      'A organização precisa de pelo menos um master.',
-    );
     expect(accountErrorText(pt, 'expired')).toBe(
       'Este convite expirou, já foi usado ou foi cancelado. Peça um novo a quem convidou você.',
     );
@@ -43,13 +36,7 @@ describe('account wording (05-accounts)', () => {
     );
   });
 
-  it('a company admin may invite only agents (PO Q6)', () => {
-    expect(invitableRoles(false)).toEqual(['agent']);
-    expect(invitableRoles(true)).toEqual(['master', 'admin', 'agent']);
-  });
-
-  it('slug from the name and limit inputs (criterion 5)', () => {
-    expect(slugify('Agência São João & Cia')).toBe('agencia-sao-joao-cia');
+  it('reads limit inputs (criterion 5)', () => {
     expect(parseLimitInput('')).toBeNull();
     expect(parseLimitInput('0')).toBe(0);
     expect(parseLimitInput('12')).toBe(12);
@@ -73,7 +60,7 @@ describe('account wording (05-accounts)', () => {
     const base = {
       id: '1',
       at: '2026-12-20T17:05:00Z',
-      agency: null,
+      company: null,
       targetType: 'x',
       targetId: null,
     };
@@ -93,6 +80,15 @@ describe('account wording (05-accounts)', () => {
         detail: { from: 'A', to: 'B' },
       }),
     ).toBe('Ana renomeou o workspace A para B');
+    // rows of before 118-workspaces-only stay readable
+    const old = (action: string, detail: Record<string, unknown>) =>
+      auditSentence(pt, { ...base, actorName: 'Ana', action, detail });
+    expect(old('instance.mode_changed', { from: 'agencies', to: 'business' })).toBe(
+      'Ana mudou o modo de operação de Várias organizações para Workspaces',
+    );
+    expect(old('invitation.created', { email: 'b@ex.com', role: 'master' })).toContain(
+      'como Master da organização',
+    );
     expect(auditTime(pt, '2026-12-20T17:05:00Z')).toBe('20/12/2026, 14:05');
   });
 });
@@ -124,14 +120,14 @@ describe('proxy methods (criterion 35, break H3)', () => {
 
 describe('29-accounts-security wording', () => {
   it('texts for the new codes (criteria 7, 14)', () => {
-    expect(accountErrorText(pt, 'agency_blocked')).toBe(
-      'Este convite não pode ser aceito agora porque a organização está bloqueada. Fale com quem convidou você.',
+    expect(accountErrorText(pt, 'master_ended')).toBe(
+      'Este convite não vale mais, porque as organizações deixaram de existir. Peça a quem convidou você um convite para um workspace.',
     );
     expect(accountErrorText(pt, 'company_archived')).toBe(
       'Este convite não pode ser aceito agora porque o workspace foi arquivado. Fale com quem convidou você.',
     );
     expect(accountErrorText(pt, 'last_admin')).toBe(
-      'Este workspace precisa de pelo menos um admin. Peça ao master da organização para tornar outra pessoa admin primeiro.',
+      'Este workspace precisa de pelo menos um admin. Torne outra pessoa admin primeiro.',
     );
     expect(accountErrorText(pt, 'too_many_attempts')).toBe(
       'Muitas tentativas. Tente de novo em alguns minutos.',
@@ -155,39 +151,16 @@ describe('90-account-list', () => {
     email: 'ana@x.com',
     isSuperAdmin: false,
     createdAt: '2026-12-01T15:00:00Z',
-    agencies: [],
+    companies: [],
     stats: { lastSignInAt: null, sessions: 0, openConversations: 2, messagesSent: 1234 },
   };
 
   it('says every permission in words (criterion 1)', () => {
-    expect(
-      (['super', 'master', 'admin', 'agent', null] as const).map((p) => permissionText(pt, p)),
-    ).toEqual([
+    expect((['super', 'admin', 'agent', null] as const).map((p) => permissionText(pt, p))).toEqual([
       'Super-admin',
-      'Master da organização',
       'Admin do workspace',
       'Atendente',
       'Sem acesso',
-    ]);
-  });
-
-  it('a master has one line, others one for each company (criterion 4)', () => {
-    const agency = { id: 'a', name: 'Alfa', status: 'active' as const };
-    expect(
-      agencyAccess(pt, { ...agency, masterOf: 3, companies: [] }).map((l) => [l.name, l.detail]),
-    ).toEqual([['Master da organização', '3 workspaces']]);
-    expect(
-      agencyAccess(pt, {
-        ...agency,
-        masterOf: null,
-        companies: [
-          { id: 'x', name: 'X', status: 'active', role: 'admin' },
-          { id: 'y', name: 'Y', status: 'archived', role: 'agent' },
-        ],
-      }),
-    ).toEqual([
-      { id: 'x', name: 'X', detail: 'Admin do workspace', archived: false },
-      { id: 'y', name: 'Y', detail: 'Atendente', archived: true },
     ]);
   });
 

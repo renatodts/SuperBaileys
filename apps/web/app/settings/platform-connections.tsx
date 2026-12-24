@@ -30,7 +30,7 @@ import {
 import { ApiError, api } from '../../lib/client';
 import { monthLabel } from '../../lib/dates';
 import type { Translate } from '../../lib/i18n';
-import { severalAgencies, severalCompanies } from '../../lib/mode';
+import { severalCompanies } from '../../lib/mode';
 import { addressExample, providerName } from '../../lib/server-text';
 import { minutesUsed } from '../../lib/transcription';
 import { FormDialog } from '../form-dialog';
@@ -267,7 +267,6 @@ export function PlatformConnections() {
         <WorkspacesDialog
           connection={shared}
           workspaces={workspaces}
-          showAgency={severalAgencies(me)}
           onChanged={load}
           onClose={() => setSharing(null)}
         />
@@ -597,13 +596,11 @@ const SEARCH_FROM = 9;
 function WorkspacesDialog({
   connection,
   workspaces,
-  showAgency,
   onChanged,
   onClose,
 }: {
   connection: Connection;
   workspaces: ConnectionWorkspace[];
-  showAgency: boolean;
   onChanged: () => Promise<void>;
   onClose: () => void;
 }) {
@@ -612,7 +609,7 @@ function WorkspacesDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
   const typed = q.trim().toLowerCase();
-  const shown = workspaces.filter((w) => `${w.name} ${w.agency}`.toLowerCase().includes(typed));
+  const shown = workspaces.filter((w) => w.name.toLowerCase().includes(typed));
 
   async function allow(w: ConnectionWorkspace, allowed: boolean) {
     setBusy(true);
@@ -659,7 +656,6 @@ function WorkspacesDialog({
             <Switch
               className="tool-row"
               label={<b>{w.name}</b>}
-              description={showAgency ? w.agency : undefined}
               checked={connection.workspaceIds.includes(w.id)}
               busy={busy}
               onChange={(on) => void allow(w, on)}

@@ -21,7 +21,7 @@ export interface BotCompany {
 /** The company of a page of Bots, remembered for every page with a picker. */
 export function useBotCompany(me: Me): BotCompany {
   const list = me.companies
-    .filter((c) => c.role === 'admin' || me.isMaster)
+    .filter((c) => c.role === 'admin')
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const [id, pick] = useCompanyChoice(me.user.id, list);
   return { list, id, pick };
@@ -41,7 +41,7 @@ export function BotArea({
 }: {
   me: Me;
   page: BotPage;
-  /** Absent on a page of the whole agency. */
+  /** Absent on a page of no single company. */
   company?: BotCompany;
   /** The main button. */
   action?: ReactNode;

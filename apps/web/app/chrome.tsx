@@ -81,15 +81,10 @@ export function TopBar({
   const menuButton = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
   const place = placeName(me, brand);
-  const showAgencies = me.agencies.length > 1 && !brand.pinned;
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
     clearSessions(window.sessionStorage);
     window.location.href = '/login';
-  }
-  async function switchAgency(agencyId: string) {
-    await api('/me/agency', { method: 'POST', body: { agencyId } });
-    window.location.reload();
   }
   const links = (inDrawer: boolean) =>
     items.map((item) => (
@@ -110,19 +105,6 @@ export function TopBar({
         {item.label}
       </a>
     ));
-  const agencySelect = (
-    <select
-      aria-label={tr('common.agency')}
-      value={me.activeAgencyId ?? ''}
-      onChange={(e) => void switchAgency(e.target.value)}
-    >
-      {me.agencies.map((a) => (
-        <option key={a.id} value={a.id}>
-          {a.name}
-        </option>
-      ))}
-    </select>
-  );
   return (
     <header className="topbar" ref={bar}>
       {items.length > 0 && (
@@ -141,7 +123,6 @@ export function TopBar({
       )}
       <BrandMark />
       <nav aria-label={tr('shell.main')}>{links(false)}</nav>
-      {showAgencies && agencySelect}
       <div className="account" data-tour="profile">
         <Menu
           label={tr('shell.accountOf', { name: me.user.name })}
@@ -203,7 +184,6 @@ export function TopBar({
               <Icon name="close" />
             </button>
           </div>
-          {showAgencies && agencySelect}
           <nav aria-label={tr('shell.main')} className="menu-nav">
             {links(true)}
           </nav>

@@ -589,6 +589,13 @@
       "when": 1798069424619,
       "tag": "0083_workspace_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798071003495,
+      "tag": "0084_workspace_access",
+      "breakpoints": true
     }
   ]
 }
