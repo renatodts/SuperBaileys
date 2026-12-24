@@ -73,6 +73,7 @@ export interface StoreProduct {
   priceCents: number;
   status: 'open' | 'sold_out' | 'off';
   available: number | null;
+  imageUrl: string | null;
 }
 
 /** `GET /deals/:id/store-products`. */

@@ -297,6 +297,40 @@ describe('the store of a workspace', () => {
       });
     });
 
+    it('gives the photos from a copy that the picker renews, and none without a store (120: 4)', async () => {
+      const ana = await as('Ana');
+      const photos = async () =>
+        (await ana('GET', `/workspaces/${id.x}/product-photos`)).body.photos;
+      await ana('GET', `/workspaces/${id.x}/store-products`);
+      sim.requests.length = 0;
+      const got = await photos();
+      expect(got).toHaveLength(5);
+      expect(got[0]).toEqual({
+        variantId: shirtM.variantId,
+        name: shirtM.name,
+        variant: shirtM.variant,
+        url: shirtM.imageUrl,
+      });
+      // one without a photo comes too: its namesake's must not be shown for it
+      expect(got.filter((p: { url: string | null }) => p.url === null)).toHaveLength(2);
+      expect(sim.requests).toEqual([]);
+
+      const forget = async () => redis.del(...(await redis.keys('store:photos:*')));
+      await forget();
+      expect(await photos()).toEqual(got);
+      await forget();
+      sim.state.fault = 503;
+      expect(await photos()).toEqual([]);
+      sim.state.fault = 'none';
+      await forget();
+
+      const yuri = await as('Yuri');
+      expect((await yuri('GET', `/workspaces/${id.x}/product-photos`)).status).toBe(404);
+      expect((await yuri('GET', `/workspaces/${id.y}/product-photos`)).body).toEqual({
+        photos: [],
+      });
+    });
+
     it('creates it whole, once, with the store read for the save (3, 4, 6, 7)', async () => {
       const ana = await as('Ana');
       const body = {

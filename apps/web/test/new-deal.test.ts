@@ -20,8 +20,24 @@ const catalog: StoreCatalog = {
   limits: { maxItems: 5, maxQuantity: 10, maxDiscountPercent: 20 },
   readAt: '2026-12-22T10:00:00.000Z',
   products: [
-    { variantId: 'a', name: 'Candle', variant: '', priceCents: 4250, status: 'open', available: 9 },
-    { variantId: 'b', name: 'Kit', variant: '', priceCents: 100, status: 'open', available: null },
+    {
+      variantId: 'a',
+      name: 'Candle',
+      variant: '',
+      priceCents: 4250,
+      status: 'open',
+      available: 9,
+      imageUrl: null,
+    },
+    {
+      variantId: 'b',
+      name: 'Kit',
+      variant: '',
+      priceCents: 100,
+      status: 'open',
+      available: null,
+      imageUrl: null,
+    },
   ],
 };
 const rows = pickRows([], catalog);

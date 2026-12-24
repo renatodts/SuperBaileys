@@ -552,6 +552,40 @@ fieldset.status-filter {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* the photo comes first, the rest keeps to the end of the row */
+.product-list li > .product-photo + .product-name {
+  flex: 1;
+}
+.product-photo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 10px;
+  color: var(--muted);
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.product-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.product-photo svg {
+  width: 18px;
+  height: 18px;
+}
+.product-photo.small {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+.product-photo.small svg {
+  width: 13px;
+  height: 13px;
+}
 .product-name .muted,
 .product-mark {
   font-size: 13px;
@@ -563,9 +597,23 @@ fieldset.status-filter {
   max-height: min(420px, 48vh);
   overflow-y: auto;
   padding-right: 8px;
+  container: pick-list / inline-size;
 }
 .pick-list li > button {
   flex: none;
+}
+/* on a phone or in the chat's panel, the units go under a name that keeps its line */
+@container pick-list (max-width: 420px) {
+  .pick-list li:has(> .units) {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .pick-list li:has(> .units) > .product-name {
+    flex: 1 1 calc(100% - 52px);
+  }
+  .pick-list .units {
+    margin-left: auto;
+  }
 }
 .pick-total {
   margin-right: auto;
@@ -686,8 +734,20 @@ fieldset.status-filter {
   color: var(--alert);
 }
 .order-items {
+  display: grid;
+  gap: 6px;
   margin: 0;
-  padding-left: 18px;
+  padding: 0;
+  list-style: none;
+}
+.order-items li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.order-items li > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* What went to the store and came from it (73-store-check) */
 .store-event-list {

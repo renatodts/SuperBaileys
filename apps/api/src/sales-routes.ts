@@ -32,7 +32,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { type CrmRouteContext, fieldBody, fieldPatch, workspaceQuery } from './crm-routes.js';
 import type { Auth } from './session.js';
-import { type StoreReadContext, storeCatalog, storeSnapshot } from './store-read.js';
+import { type StoreReadContext, storeCatalog, storePhotos, storeSnapshot } from './store-read.js';
 import { pickedItems, terms } from './store-routes.js';
 
 // Sales funnel routes (09-sales, AD-029). Rules live in `@superbaileys/db` deals.ts; these only
@@ -290,6 +290,22 @@ export function registerSalesRoutes(
       // after the read, which may have changed the store's limit
       const can = await scoped(auth, (tx) => termsPower(tx, auth.actor, toRead.workspaceId));
       return { ...catalog, can };
+    }),
+  );
+
+  // photos never fail a page: without a store that answers there are none (120-product-photos)
+  app.get(
+    '/workspaces/:id/product-photos',
+    authed(async (req, _reply, auth) => {
+      const { store } = c;
+      if (!store) return { photos: [] };
+      const toRead = await scoped(auth, (tx) =>
+        workspaceStoreToRead(tx, auth.actor, store.cipher, idParam(req)),
+      ).catch((err) => {
+        if (err instanceof InboxError && err.code === 'store_off') return null;
+        throw err;
+      });
+      return { photos: toRead ? await storePhotos(store, toRead) : [] };
     }),
   );
 

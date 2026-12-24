@@ -15,6 +15,7 @@ import {
 } from '../../lib/store';
 import { useT } from '../i18n';
 import { ignoreEnter } from './contact-picker';
+import { PhotoSquare } from './product-photo';
 
 /** Rows drawn at once; the search finds the others. */
 const ROWS_SHOWN = 100;
@@ -36,6 +37,7 @@ export function PickList({
   const tr = useT();
   const [q, setQ] = useState('');
   const found = searchRows(rows, q);
+  const photos = rows.some((r) => r.product?.imageUrl);
   const search = useRef<HTMLInputElement>(null);
   /** A button may go or be disabled by its own click: the focus stays in the row (criterion 14). */
   function press(e: React.MouseEvent<HTMLButtonElement>, variantId: string, n: number) {
@@ -67,6 +69,7 @@ export function PickList({
           const stock = catalog ? stockText(tr, r.product ?? undefined) : '';
           return (
             <li key={r.variantId}>
+              {photos && <PhotoSquare url={r.product?.imageUrl ?? null} />}
               <div className="product-name">
                 <span>{name}</span>
                 <span className="muted">
