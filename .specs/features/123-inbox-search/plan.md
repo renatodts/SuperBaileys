@@ -6,6 +6,12 @@
 the workspace picked was filtered after the limit: the read runs only in that workspace (20); the typed text went into the access log of a proxy: it goes in the body of a POST (12);
 the link to Contacts found something else there: "Load more" in its place (4); the index was built with every table locked: it is built after the start, with nothing locked (23, 24)
 
+**Docs check:** user guide, architecture, decisions, STATE, UI guidelines, CHANGELOG, AGENTS of db, api, web and ui - the search and its rules added; nothing else was false
+
+**Side effects check:** the table below, re-read against the diff - each row is covered; realtime kinds and queues are the same
+
+**Review:** sent at 5171d96
+
 ## Problem
 
 The inbox is the first page people see, and the only way to find someone there is to scroll. The list shows 50 conversations a page, one view at a time, and "All" leaves the resolved ones out.
