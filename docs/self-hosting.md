@@ -660,6 +660,8 @@ has what the next version will contain.
    or renamed only when the version already in production no longer uses it. For `v0.1.0`, which has no tag before
    it, compare with the commit production runs, `e52ac4098da7880373ba42ab16afa8e90ffd405a`.
    Then run `pnpm compat:check`: the suites of the version in production on the new database (AD-138).
+   Last, try the update itself: Actions, **update test**, **Run workflow** on `main` (about 10 minutes). The tag runs the same
+   test, and a tag that fails loses its number. See [when the update test fails](#when-the-update-test-fails).
 3. Write the changelog, in a pull request: collect the release notes of what was merged since the last version, take
    `Unreleased: ` out of the title and check it with `infra/release/notes.sh vX.Y.Z`. The tag goes on a commit that has it: a
    version without notes is not deployed, and its number is lost. If a version never came out, its notes go to the next.
@@ -667,13 +669,28 @@ has what the next version will contain.
    one tag at a time. Do not draft the Release on GitHub: it would be public before the tests and the
    deploy; the run creates it.
 5. The `ci` run of the tag tests the commit again, checks the notes and the version (`infra/coolify/release-gate.sh`:
-   on `main`, highest version) and deploys the four apps. The job `images` then builds the images, installs them in an
+   on `main`, highest version) and deploys the four apps. Beside the tests, the job `update` updates an install that has data from
+   the version before (AD-146); if it fails, nothing is deployed or published. The job `images` then builds the images, installs them in an
    empty folder and publishes them as `vX.Y.Z`, `stable` and `next`. Last, the job `release` creates the GitHub Release when it does
    not exist: installs read it, so it waits for the images. If only these two fail, production is fine: rerun the
-   failed jobs. If GitHub refuses the Release, make it by hand from the notes in the summary of the run. The version shows at the end of **Settings → Platform** and in each container's `/health`.
+   failed jobs, before the next tag: the next version is tested from the last one that has images. If GitHub refuses the Release, make it by hand from the notes in the summary of the run. The version shows at the end of **Settings → Platform** and in each container's `/health`.
 
 A red run means production may still be on the previous version, or partly updated: read which app failed
 and rerun the failed jobs, or fix and release the next patch.
+
+#### When the update test fails
+
+`infra/images/update.mjs` installs the last published version, fills it with the data of the browser tests of that version, updates it as the
+[install guide](../infra/install/README.md#update) says and goes back to its backup. The error lists all that differs, by table and column.
+
+- **Something was lost or changed by mistake**: fix the migration or the code. Never edit a migration that already ran in production.
+- **It changes on purpose**: add its line, with the reason, to `infra/images/update-accepted.txt`. If people lose for good something
+  they had, the repository owner decides first.
+- **The old version's seed or api no longer fits the script** (it fails at "Fill it"): fix the script. The old version is a
+  tag and does not change.
+
+A run by hand publishes nothing. To run it on your machine (Linux x86-64), build with `infra/images/build.sh` and give `update.mjs` the
+variables in its first lines.
 
 **Undo a version**: revert the change on `main` and release the next patch. Migrations only go forward,
 so an older tag is refused. Never delete the tag of a published version. The first `v1.0.0` was the one exception: a clone

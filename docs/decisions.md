@@ -169,6 +169,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-049 - Deploy pins each Coolify app's `git_commit_sha` to the tested commit; api first, then the other three together (amended: production only by version, below in Infra)
 - AD-085 - Production only by version tag `vX.Y.Z`; `main` deploys to an isolated dev environment (it shares only LiteLLM); `deploy.sh` strict for versions, `release-gate.sh`
 - AD-103 - Images of each version on ghcr.io, public since 2026-12-23, after production runs it: `vX.Y.Z`, `stable`, `next`; candidates get images only; `infra/install` made from the root compose
+- AD-146 - Every version tag first updates an install with data from the version before, and goes back; a failure stops production and the images; `infra/images/update-accepted.txt` names what may differ
 - AD-129 - Installs use version tags, never `main`; notes of a version in `CHANGELOG.md` become its GitHub Release, after the images; fixed contract for who reads Releases
 - AD-126 - New versions are read from the public GitHub Releases, with nothing about the installation; told only to the super-admin, in Settings
 - AD-091 - Self-hosted CI runner: `CI_RUNNER` and `DEPLOY_RUNNER` pick the machine of tests and of deploys (production too), unset means GitHub's; this public repository uses GitHub's and registers no runner of its own

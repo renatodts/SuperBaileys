@@ -1,0 +1,58 @@
+# Updates an install that has data from the version before to the commit of this run, and goes back (AD-146).
+# ci.yml calls it for a version tag, before production and before the images. Never for a commit or a pull request.
+# By hand (Actions, "update test", Run workflow) it tries any branch: do it on main before creating a tag.
+# It publishes nothing and reads no secret: the images of the version before are public.
+name: update test
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version tag that is tested
+        type: string
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    env:
+      PREFIX: ghcr.io/${{ github.repository_owner }}/superbaileys-
+      SHA: ${{ github.sha }}
+      SOURCE: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the code of the version before, for its seed
+      - uses: ./.github/actions/setup
+      - name: Pick the version before
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          refs=$(git ls-remote --tags --refs origin)
+          from=$(infra/images/previous.sh <<< "$(sed 's#.*refs/tags/##' <<< "$refs")")
+          # By hand there is no tag: a name that sorts after the version before, which is never published.
+          [ -n "$VERSION" ] || VERSION="${from%.*}.$((${from##*.} + 1))-test.$GITHUB_RUN_ID"
+          printf 'FROM=%s\nVERSION=%s\nOLD=%s\n' "$from" "$VERSION" "$RUNNER_TEMP/before" >> "$GITHUB_ENV"
+          echo "From $from to $VERSION"
+      - name: The seed of the version before
+        run: |
+          rm -rf "$OLD"
+          git worktree prune
+          git worktree add --detach "$OLD" "refs/tags/$FROM"
+          cd "$OLD"
+          pnpm install --frozen-lockfile --prefer-offline
+      - name: Build the images
+        run: infra/images/build.sh
+      - name: Update an install that has data, and go back
+        run: node infra/images/update.mjs
+      - name: Remove what this machine keeps
+        if: always()
+        run: |
+          git worktree remove --force "$OLD" || true
+          for app in api worker wa-gateway web; do
+            docker image rm -f "$PREFIX$app:$VERSION" "$PREFIX$app:$FROM" "superbaileys-build:$app" || true
+          done

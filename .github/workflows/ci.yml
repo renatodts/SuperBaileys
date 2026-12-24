@@ -131,6 +131,14 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
 
+  # A version is updated from the one before, with data in it, before production and anybody else gets it (AD-146).
+  # Version tags only, candidates too: a commit on main never runs it. By hand: update-test.yml.
+  update:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/update-test.yml
+    with:
+      version: ${{ github.ref_name }}
+
   # Continuous deployment (AD-030, AD-085): each environment has its own four Coolify applications,
   # GitHub environment and Coolify token, limited to those applications (read, deploy and write).
   # deploy.sh deploys only the commit this run tested (EXPECTED_SHA): api first (migrations), then web,
@@ -173,7 +181,7 @@ jobs:
   # Only a pushed version tag reaches production. A run on main or by hand, or of a release candidate,
   # skips this job.
   deploy-production:
-    needs: [verify, e2e]
+    needs: [verify, e2e, update]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
     runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 45
@@ -217,9 +225,10 @@ jobs:
   # the channels `stable` and `next`. A version gets them only after production runs it, a release candidate
   # after the tests. The job `release` waits for it. It needs Docker, which the deploy runner lacks.
   images:
-    needs: [verify, e2e, deploy-production]
+    needs: [verify, e2e, update, deploy-production]
     if: >-
       !cancelled() && needs.verify.result == 'success' && needs.e2e.result == 'success' &&
+      (needs.update.result == 'success' || github.event_name == 'workflow_dispatch') &&
       (needs.deploy-production.outputs.deployed == 'true' ||
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-rc.')) ||
       (github.event_name == 'workflow_dispatch' && inputs.images))
