@@ -682,8 +682,7 @@ export type WaPresence = z.infer<typeof waPresenceSchema>;
 
 /**
  * Watch for the customer typing in one chat (57-inbox-replies door 3), on the same queue: sent
- * while an attendant looks at the conversation, and only for a number whose admin switched it on,
- * because the number stays online meanwhile (AD-068).
+ * while an attendant looks at the conversation; the number stays online meanwhile (AD-142).
  */
 export const waPresenceWatchSchema = ofWorkspace(
   z.object({

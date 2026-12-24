@@ -214,8 +214,6 @@ export interface NumberItem {
   lastSeenAt: string | null;
   problem: boolean;
   canManage: boolean;
-  /** Show when the customer is typing (57-inbox-replies criterion 20) */
-  showTyping?: boolean;
   /** Where its new conversations wait (58-inbox-queues criterion 3) */
   queueId?: string | null;
   /** The flow agent answering on it (11-bot criterion 6). */
