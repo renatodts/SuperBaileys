@@ -659,6 +659,13 @@
       "when": 1798209861086,
       "tag": "0093_ai_connection_owner",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1798211108027,
+      "tag": "0094_knowledge_by_meaning",
+      "breakpoints": true
     }
   ]
 }

@@ -18,6 +18,7 @@ import {
   sourceLabels,
   usageText,
 } from '../../../lib/knowledge';
+import { knowledgeSearchHref } from '../../../lib/settings';
 import type { Me } from '../../../lib/types';
 import { FormDialog } from '../../form-dialog';
 import { useT } from '../../i18n';
@@ -35,9 +36,9 @@ const errorOf = (tr: Translate, err: unknown) =>
   err instanceof ApiError ? kbErrorText(tr, err.code, err.status) : kbErrorText(tr, undefined);
 
 /** "Bots › Knowledge base" (36-knowledge-base criteria 1, 2, 6, 7, 16, 19, 20). */
-export function KnowledgeList({ me }: { me: Me }) {
+export function KnowledgeList({ me, wanted }: { me: Me; wanted?: string }) {
   const tr = useT();
-  const workspace = useBotWorkspace(me);
+  const workspace = useBotWorkspace(me, wanted);
   const workspaceId = workspace.id;
   const [list, setList] = useState<KbList | null>(null);
   const [failed, setFailed] = useState(false);
@@ -249,7 +250,15 @@ export function KnowledgeList({ me }: { me: Me }) {
         </>
       ) : (
         <>
-          <p className="muted kb-usage">{usageText(tr, list.usage)}</p>
+          <p className="muted kb-usage">
+            {usageText(tr, list.usage)}
+            {!list.byMeaning && list.documents.length > 0 && (
+              <>
+                <span className="kb-dot"> · </span>
+                <a href={knowledgeSearchHref(workspaceId)}>{tr('knowledge.improveTheSearch')}</a>
+              </>
+            )}
+          </p>
           {list.documents.length === 0 ? (
             <EmptyState
               icon="note"

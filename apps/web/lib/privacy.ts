@@ -102,7 +102,7 @@ export interface PrivacyDetails {
 }
 
 export interface Recipient {
-  kind: 'ai' | 'transcription' | 'web_search' | 'web_page' | 'mcp' | 'http' | 'store';
+  kind: 'ai' | 'transcription' | 'knowledge' | 'web_search' | 'web_page' | 'mcp' | 'http' | 'store';
   name: string;
   host: string | null;
 }
@@ -174,6 +174,7 @@ export const BASIS_KEYS: Record<(typeof BASES)[number], MessageKey> = {
 export const RECIPIENT_KEYS: Record<Recipient['kind'], MessageKey> = {
   ai: 'privacy.receivesAi',
   transcription: 'privacy.receivesTranscription',
+  knowledge: 'privacy.receivesKnowledge',
   web_search: 'privacy.receivesWebSearch',
   web_page: 'privacy.receivesWebPage',
   mcp: 'privacy.receivesMcp',

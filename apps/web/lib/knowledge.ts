@@ -29,6 +29,8 @@ export interface KbDocumentDetail extends KbDocumentItem {
 export interface KbList {
   documents: KbDocumentItem[];
   usage: { documents: number; chars: number; maxDocuments: number; maxChars: number };
+  /** Whether it is searched by meaning too (AD-152). */
+  byMeaning: boolean;
 }
 
 export const sourceLabels = (tr: Translate): Record<KbSource, string> => ({

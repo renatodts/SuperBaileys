@@ -97,6 +97,10 @@
   padding: 20px 22px 22px;
   margin-block: 18px;
 }
+/* the knowledge base search: its help, fields and state each have room */
+.page.settings .settings-body .kb-search > :not(:first-child) {
+  margin-top: 14px;
+}
 .hours {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -906,6 +910,15 @@ small + .counter {
 }
 .kb-usage {
   margin: 8px 0;
+}
+@media (max-width: 640px) {
+  .kb-usage .kb-dot {
+    display: none;
+  }
+  .kb-usage a {
+    display: block;
+    margin-top: 6px;
+  }
 }
 .kb-content {
   white-space: pre-wrap;

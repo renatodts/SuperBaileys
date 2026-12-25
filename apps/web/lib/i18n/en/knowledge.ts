@@ -55,4 +55,37 @@ export const knowledge = {
   address: 'Address',
   noDocumentsYet: 'No documents yet',
   whatTheKnowledgeBaseIs: 'Texts, PDFs and pages the AI agents look up to answer.',
+  knowledgeBaseSearch: 'Knowledge base search',
+  searchHelp: 'Helps agents find the right answer even when the customer uses other words.',
+  searchNeedsAConnection:
+    'With a connection, agents find the right answer even when the customer uses other words.',
+  noConnectionOffersIt:
+    'None of your connections offers this search. Add one from another provider.',
+  suggestedModel: 'Suggested model for this connection.',
+  checkTheKeyThere: 'Check the API key in Connections.',
+  checkTheKey: 'Check the API key',
+  platformFixesTheKey: "The platform's administrator can fix it.",
+  offSearchByWords: 'Off (search by words)',
+  searchSentTo: 'Documents and questions are sent to this provider.',
+  noEmbeddingsHere: " (doesn't offer this search)",
+  searchModelExample: 'E.g. text-embedding-3-small',
+  preparingDocuments: 'Preparing documents: {ready} of {documents}. You can keep using the agents.',
+  searchReady:
+    'Ready. Agents now use this search in {documents, plural, one {# document} other {# documents}}.',
+  addDocumentsFirst: 'Add documents to the knowledge base',
+  improveTheSearch: 'Improve how agents search',
+  agentsSearchByWords: 'Agents are searching by words.',
+  searchQuotaEnded:
+    "Today's free quota ended. The AI search comes back by itself on {time}. Until then, agents search by words.",
+  searchLimitReached: "The connection's monthly limit was reached.",
+  raiseTheLimit: 'Change the limit',
+  platformRaisesTheLimit: "The platform's administrator can raise it.",
+  searchKeyRefused: "The provider refused this connection's key.",
+  searchModelNotFound: 'The provider does not have this model for this search. Check the name.',
+  searchNotAnswering: "The provider isn't answering. We'll keep trying.",
+  searchRefusedToTry:
+    "The provider didn't accept this model. Check the name or choose another connection. The provider's answer: {message}",
+  searchTryFailed: "Couldn't reach the provider. Try again in a few minutes.",
+  searchQuotaEndedToTry: "The provider's free quota ended for today. Try again tomorrow.",
+  couldntLoadTheSearch: "Couldn't load the knowledge base search.",
 } as const;

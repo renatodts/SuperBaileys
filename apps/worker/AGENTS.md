@@ -19,6 +19,7 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 - `src/privacy.ts` - scheduled `privacy` sweep: deletes from S3 the files an erasure left, twice, empties the numbers somebody removed (`src/number-removal.ts`, AD-148), then applies each workspace's time to keep once a day (AD-113)
 - `src/bot-hooks.ts` - consumer of `bot-hooks`: starts a webhook's flow, or asks for a number lookup first (AD-070)
 - `src/bot-http.ts` - consumer of `bot-http`: the call of an HTTP step, per-workspace limits (AD-066)
+- `src/kb-index.ts` - consumer of `kb-index`: cuts old documents again and makes the vectors of the knowledge base (AD-152)
 - `src/transcribe.ts` - consumer of `transcribe`: sends a stored audio to the workspace's AI connection (AD-046)
 - `src/ffmpeg.ts` - audio to MP3 for presets with `transcribeAs: 'mp3'` (ffmpeg in the worker image, AD-056)
 - `src/images.ts` - a stored photo to a small JPEG for an AI turn, within a time limit and with no file left (AD-096)
@@ -51,5 +52,5 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 
 - Do not log message text, contact data or model output (AD-006)
 - Do not raise concurrency of an inbox consumer without per-conversation locks (AD-013)
-- Do not call a model from any queue but `bot-ai` and `transcribe`
+- Do not call a model from any queue but `bot-ai`, `transcribe` and `kb-index`
 - Do not enqueue an internal row (note or history line) to WhatsApp (AD-015)

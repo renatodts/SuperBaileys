@@ -43,6 +43,7 @@ import {
   deleteSkill,
   duplicateAiAgent,
   fillLoop,
+  findKnowledge,
   getAiAgent,
   getAiAutofill,
   getSkill,
@@ -59,7 +60,6 @@ import {
   readHidden,
   recordUsage,
   saveKnownImageModels,
-  searchKnowledge,
   simSecrets,
   simulateAiChoice,
   simulateDealFill,
@@ -492,7 +492,12 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         .flatMap((m) => linksIn(m.content));
       const usage = { promptTokens: 0, completionTokens: 0 };
       const knowledge = (q: string) =>
-        scoped(auth, (tx) => searchKnowledge(tx, body.workspaceId, q));
+        findKnowledge(
+          (fn) => scoped(auth, fn),
+          { cipher: cfg.cipher, embed: client.embed },
+          body.workspaceId,
+          q,
+        );
       const shop = shopOf(auth, body.workspaceId);
       const record = async (u: CallUsage) => {
         usage.promptTokens += u.promptTokens;
@@ -653,7 +658,12 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         ...(c.mcpOpen ? { open: c.mcpOpen } : {}),
       });
       const knowledge = (q: string) =>
-        scoped(auth, (tx) => searchKnowledge(tx, body.workspaceId, q));
+        findKnowledge(
+          (fn) => scoped(auth, fn),
+          { cipher: cfg.cipher, embed: client.embed },
+          body.workspaceId,
+          q,
+        );
       const shop = shopOf(auth, body.workspaceId);
       const record = async (u: CallUsage) => {
         usage.promptTokens += u.promptTokens;

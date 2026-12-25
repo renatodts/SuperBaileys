@@ -60,11 +60,13 @@ describe('a connection on its card (121-ai-connections-layout)', () => {
   });
 
   it('says who uses it, and complains of a missing key only where one is needed', () => {
-    expect(connectionUse(pt, { agents: 0, transcriptions: 0 })).toBe('Nenhum agente usa ainda');
-    expect(connectionUse(pt, { agents: 0, transcriptions: 1 })).toBe(
+    expect(connectionUse(pt, { agents: 0, transcriptions: 0, searches: 0 })).toBe(
+      'Nenhum agente usa ainda',
+    );
+    expect(connectionUse(pt, { agents: 0, transcriptions: 1, searches: 0 })).toBe(
       'Usada na transcrição de áudio',
     );
-    expect(connectionUse(pt, { agents: 2, transcriptions: 1 })).toBe(
+    expect(connectionUse(pt, { agents: 2, transcriptions: 1, searches: 0 })).toBe(
       'Usada por 2 agentes e na transcrição de áudio',
     );
     expect(keyProblem(pt, { preset: 'openai', keyState: 'none' })).toBe('Sem chave');

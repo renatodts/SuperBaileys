@@ -92,6 +92,7 @@ describe('runMigrations (criterion 8)', () => {
       'invitations',
       'kb_chunks',
       'kb_documents',
+      'kb_search',
       'mcp_servers',
       'merged_records',
       'messages',

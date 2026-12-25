@@ -213,4 +213,7 @@ export const accounts: Record<keyof typeof en, string> = {
   whoCanceledTheDomainForWorkspace:
     '{who} cancelou o cadastro do domínio {domain} do workspace {workspace}',
   masterInvitationEnded: 'Este convite não vale mais. Peça um novo a quem convidou você.',
+  whoTurnedOnKnowledgeSearch:
+    '{who} escolheu a conexão {connection} para a busca na base de conhecimento',
+  whoTurnedOffKnowledgeSearch: '{who} desligou a busca com IA na base de conhecimento',
 };

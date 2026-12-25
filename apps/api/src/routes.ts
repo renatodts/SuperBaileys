@@ -1100,6 +1100,9 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     idParam,
     web: deps.ai?.web ?? { privateHosts: deps.ai?.cfg.privateHosts ?? [] },
     log: app.log,
+    redis,
+    queuePrefix: deps.queuePrefix,
+    ...(deps.ai ? { ai: { cfg: deps.ai.cfg, client: deps.ai.client } } : {}),
     ...(deps.kbPdf ? { pdf: deps.kbPdf } : {}),
   });
   if (deps.ai) {

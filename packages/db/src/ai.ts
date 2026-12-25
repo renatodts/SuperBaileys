@@ -8,7 +8,21 @@ import {
   presetOf,
 } from '@superbaileys/ai/rules';
 import { AUTOFILL_TOOLS, resolveTools } from '@superbaileys/bot-engine';
-import { and, asc, count, eq, gte, inArray, isNull, lt, ne, not, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  not,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { type AuditActor, audit } from './accounts.js';
 import {
   agentMcpPicks,
@@ -42,6 +56,7 @@ import {
   aiConnections,
   aiTranscription,
   aiUsage,
+  kbSearch,
   workspaceAiConnections,
   workspaces,
 } from './schema.js';
@@ -96,6 +111,8 @@ export interface ConnectionItem {
   agents: number;
   /** Active workspaces whose transcription is on with it. */
   transcriptions: number;
+  /** Active workspaces whose knowledge base search uses it (AD-152). */
+  searches: number;
   /** The workspaces that may use it. */
   workspaceIds: string[];
   updatedAt: string;
@@ -114,6 +131,8 @@ export interface ConnectionChoice {
   knownImageModels: string[];
   /** Of the workspace itself, and not shared by the platform. */
   own: boolean;
+  /** Suggested for the knowledge base search; null when the provider has none (AD-152). */
+  embeddingModel: string | null | undefined;
 }
 
 /** A connection of the platform, as an admin of a workspace that may use it sees it. */
@@ -124,6 +143,7 @@ export interface SharedConnection {
   /** What uses it in this workspace. */
   agents: number;
   transcriptions: number;
+  searches: number;
 }
 
 export interface ConnectionInput {
@@ -337,10 +357,31 @@ async function transcriptionCounts(
   return new Map(rows.map((r) => [r.id, Number(r.n)]));
 }
 
+async function searchCounts(
+  tx: Tx,
+  ids: string[],
+  only?: string,
+): Promise<Map<string | null, number>> {
+  if (ids.length === 0) return new Map();
+  const rows = await tx
+    .select({ id: kbSearch.connectionId, n: count() })
+    .from(kbSearch)
+    .innerJoin(workspaces, eq(workspaces.id, kbSearch.workspaceId))
+    .where(
+      and(
+        inArray(kbSearch.connectionId, ids),
+        only ? eq(kbSearch.workspaceId, only) : undefined,
+        open(),
+      ),
+    )
+    .groupBy(kbSearch.connectionId);
+  return new Map(rows.map((r) => [r.id, Number(r.n)]));
+}
+
 function itemOf(
   cfg: AiConfig,
   row: typeof aiConnections.$inferSelect,
-  uses: { agents: number; transcriptions: number },
+  uses: { agents: number; transcriptions: number; searches: number },
   workspaceIds: string[],
 ): ConnectionItem {
   return {
@@ -380,6 +421,7 @@ export async function listConnections(
     imageModels: r.imageModels,
     knownImageModels: r.knownImageModels,
     own: r.workspaceId !== null,
+    embeddingModel: presetOf(r.preset).embeddingModel,
   }));
 }
 
@@ -402,12 +444,17 @@ async function itemsOf(
   const ids = rows.map((r) => r.id);
   const agents = await agentCounts(tx, ids);
   const transcriptions = await transcriptionCounts(tx, ids);
+  const searches = await searchCounts(tx, ids);
   const allowed = await allowedIn(tx, ids);
   return rows.map((r) =>
     itemOf(
       cfg,
       r,
-      { agents: agents.get(r.id) ?? 0, transcriptions: transcriptions.get(r.id) ?? 0 },
+      {
+        agents: agents.get(r.id) ?? 0,
+        transcriptions: transcriptions.get(r.id) ?? 0,
+        searches: searches.get(r.id) ?? 0,
+      },
       allowed.get(r.id) ?? [],
     ),
   );
@@ -444,6 +491,7 @@ export async function workspaceConnections(
   const ids = shared.map((r) => r.id);
   const agents = await agentCounts(tx, ids, workspaceId);
   const transcriptions = await transcriptionCounts(tx, ids, workspaceId);
+  const searches = await searchCounts(tx, ids, workspaceId);
   return {
     connections: await itemsOf(
       tx,
@@ -456,6 +504,7 @@ export async function workspaceConnections(
       preset: r.preset,
       agents: agents.get(r.id) ?? 0,
       transcriptions: transcriptions.get(r.id) ?? 0,
+      searches: searches.get(r.id) ?? 0,
     })),
   };
 }
@@ -676,6 +725,13 @@ async function changeConnection(
       .where(eq(aiConnections.id, id))
       .returning();
     if (updated) stored = updated;
+    // what stopped a knowledge base search may be what was just put right: it tries again now (AD-152)
+    if (['baseUrl', 'apiKey', 'monthlyTokensPerWorkspace'].some((f) => fields.includes(f))) {
+      await tx
+        .update(kbSearch)
+        .set({ failures: 0, retryAt: null, lastError: null })
+        .where(eq(kbSearch.connectionId, id));
+    }
     await audit(tx, a, {
       workspaceId: owner,
       action: 'ai_connection.update',
@@ -739,12 +795,12 @@ export const IN_USE_NAMES = 10;
 
 /**
  * Takes the connection from one workspace, or from all (46-aiconn-delete). Live holders refuse with
- * their names: AI agents and workspaces whose transcription is on. Switched-off transcription
+ * their names: AI agents and workspaces whose transcription or knowledge base search is on. Switched-off transcription
  * settings do not hold it: they are cleared, one audit row per workspace. The caller locked the
  * list's lines first, then come the setting rows, as in `putTranscriptionSetting` (criterion 11).
  */
 async function release(tx: Tx, a: AuditActor, id: string, workspaceId?: string): Promise<void> {
-  const only = <T extends typeof aiAgents | typeof aiTranscription>(t: T) =>
+  const only = <T extends typeof aiAgents | typeof aiTranscription | typeof kbSearch>(t: T) =>
     and(eq(t.connectionId, id), workspaceId ? eq(t.workspaceId, workspaceId) : undefined);
   const settings = await tx
     .select({
@@ -762,7 +818,14 @@ async function release(tx: Tx, a: AuditActor, id: string, workspaceId?: string):
   const live = settings.filter((s) => s.enabled);
   const [{ n } = { n: 0 }] = await tx.select({ n: count() }).from(aiAgents).where(only(aiAgents));
   const agents = Number(n);
-  if (agents > 0 || live.length > 0) {
+  const searching = await tx
+    .select({ workspace: workspaces.name, status: workspaces.status })
+    .from(kbSearch)
+    .innerJoin(workspaces, eq(workspaces.id, kbSearch.workspaceId))
+    .where(only(kbSearch))
+    .orderBy(asc(workspaces.name), asc(workspaces.id))
+    .for('update', { of: kbSearch });
+  if (agents > 0 || live.length > 0 || searching.length > 0) {
     const agentNames =
       agents > 0
         ? await tx
@@ -776,12 +839,16 @@ async function release(tx: Tx, a: AuditActor, id: string, workspaceId?: string):
     throw new InboxError(409, 'connection_in_use', {
       agents,
       transcriptions: live.length,
+      searches: searching.length,
+      searchWorkspaces: searching.slice(0, IN_USE_NAMES).map((s) => s.workspace),
       agentNames: agentNames.map(({ name, workspace }) => ({ name, workspace })),
       workspaces: live.slice(0, IN_USE_NAMES).map((s) => s.workspace),
       // the screens do not show an archived one, so the refusal says what to do with it
       archived: [
         ...new Set(
-          [...agentNames, ...live].filter((h) => h.status === 'archived').map((h) => h.workspace),
+          [...agentNames, ...live, ...searching]
+            .filter((h) => h.status === 'archived')
+            .map((h) => h.workspace),
         ),
       ],
     });
@@ -970,7 +1037,7 @@ export interface UsageRow {
   agentId: string | null;
   connectionId: string | null;
   /** `check`: the check of a bot's answer (AD-137), outside the caps of calls: `countedCalls`. */
-  source: 'test' | 'bot' | 'check' | 'transcribe' | 'builder';
+  source: 'test' | 'bot' | 'check' | 'transcribe' | 'builder' | 'embed';
   model: string;
   promptTokens: number;
   completionTokens: number;
@@ -983,7 +1050,7 @@ export interface UsageRow {
  * The rows that count in the caps of model calls of a run and of a group: a check never ends a
  * conversation sooner (114-check-before-answer criterion 6).
  */
-export const countedCalls = () => ne(aiUsage.source, 'check');
+export const countedCalls = () => notInArray(aiUsage.source, ['check', 'embed']);
 
 /** Past this share of the month's tokens no answer is checked (114 criterion 6). */
 export const CHECK_BUDGET_SHARE = 0.9;
@@ -1014,7 +1081,10 @@ export function monthRange(
   };
 }
 
-/** Prompt plus completion tokens of a workspace on a connection in the current UTC month. */
+/**
+ * Prompt plus completion tokens of a workspace on a connection in the current UTC month. Those of the knowledge
+ * base search (`embed`) are counted apart, so that preparing documents never silences a bot (AD-152).
+ */
 export async function usedThisMonth(
   tx: Tx,
   workspaceId: string,
@@ -1032,7 +1102,7 @@ export async function usedThisMonth(
       and(
         eq(aiUsage.workspaceId, workspaceId),
         eq(aiUsage.connectionId, connectionId),
-        source ? eq(aiUsage.source, source) : undefined,
+        source ? eq(aiUsage.source, source) : ne(aiUsage.source, 'embed'),
         gte(aiUsage.createdAt, from),
         lt(aiUsage.createdAt, to),
       ),
@@ -1061,6 +1131,8 @@ export interface UsageItem {
   calls: number;
   promptTokens: number;
   completionTokens: number;
+  /** Of the knowledge base search, against the same limit but apart (AD-152). */
+  embedTokens: number;
   budget: number | null;
   /** 27-audio-transcription criterion 25: seconds transcribed and the minutes cap. */
   audioSeconds: number;
@@ -1083,8 +1155,9 @@ export async function usageReport(
       budget: aiConnections.monthlyTokensPerWorkspace,
       audioLimit: aiConnections.monthlyAudioMinutesPerWorkspace,
       audioSeconds: sql<string>`coalesce(sum(${aiUsage.audioSeconds}), 0)`,
-      calls: sql<string>`count(*)`,
-      promptTokens: sql<string>`coalesce(sum(${aiUsage.promptTokens}), 0)`,
+      calls: sql<string>`count(*) filter (where ${aiUsage.source} <> 'embed')`,
+      promptTokens: sql<string>`coalesce(sum(${aiUsage.promptTokens}) filter (where ${aiUsage.source} <> 'embed'), 0)`,
+      embedTokens: sql<string>`coalesce(sum(${aiUsage.promptTokens}) filter (where ${aiUsage.source} = 'embed'), 0)`,
       completionTokens: sql<string>`coalesce(sum(${aiUsage.completionTokens}), 0)`,
     })
     .from(aiUsage)
@@ -1114,6 +1187,7 @@ export async function usageReport(
     connectionName: r.connectionName,
     calls: Number(r.calls),
     promptTokens: Number(r.promptTokens),
+    embedTokens: Number(r.embedTokens),
     completionTokens: Number(r.completionTokens),
     budget: r.budget ?? null,
     audioSeconds: Number(r.audioSeconds),

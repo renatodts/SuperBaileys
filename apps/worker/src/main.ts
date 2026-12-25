@@ -33,6 +33,7 @@ import { mcpTurnOptions } from './bot-mcp.js';
 import { createAudioToMp3 } from './ffmpeg.js';
 import { createPhotoReader } from './images.js';
 import { startInboxDistributeWorker } from './inbox-distribute.js';
+import { createKbIndexClient, startKbIndexWorker } from './kb-index.js';
 import { startPrivacyWorker } from './privacy.js';
 import { startStoreCheckWorker } from './store-check.js';
 import { startStoreSendWorker } from './store-send.js';
@@ -307,6 +308,24 @@ runMain(logger, async () => {
     logger.info({ queue: similarWorker.name, ...r }, 'processed'),
   );
 
+  // The knowledge bases, prepared for their search (132-knowledge-by-meaning): ids, codes and counts only.
+  const kbIndexWorker = await startKbIndexWorker(db.db, {
+    redis,
+    cipher: createSecretCipher(config.APP_SECRET, 'ai_connections/v1'),
+    client: createKbIndexClient(config.AI_PRIVATE_HOSTS),
+    onStop: (workspaceId, code) =>
+      logger.warn({ workspaceId, code }, 'preparing the knowledge base stopped'),
+  });
+  kbIndexWorker.on('failed', (job, err) =>
+    logger.warn(
+      { queue: kbIndexWorker.name, jobId: job?.id, err: err?.name, code: errorCode(err) },
+      'job failed',
+    ),
+  );
+  kbIndexWorker.on('completed', (_job, r) => {
+    if (r.workspaces) logger.info({ queue: kbIndexWorker.name, ...r }, 'processed');
+  });
+
   // Audio transcription (27-audio-transcription): ids, codes, seconds and durations only (criterion 22).
   const transcribeWorker = startTranscribeWorker(db.db, {
     redis,
@@ -354,6 +373,7 @@ runMain(logger, async () => {
         hooksWorker,
         distributeWorker,
         similarWorker,
+        kbIndexWorker,
         privacyWorker,
         storeWorker,
         checkWorker,

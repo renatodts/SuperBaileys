@@ -105,6 +105,7 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_MANAGER_EMAIL, '/settings/service?tab=quick-replies', /^New reply$/],
   [E2E_MANAGER_EMAIL, '/settings/ai', /^New connection$/],
   [E2E_MANAGER_EMAIL, '/settings/ai?tab=transcription', /^Audio transcription$/],
+  [E2E_MANAGER_EMAIL, '/settings/ai?tab=knowledge-search', /^Knowledge base search$/],
   [E2E_MANAGER_EMAIL, '/settings/brand', /^App name$/],
   [E2E_MANAGER_EMAIL, '/settings/brand?tab=domain', /^Register domain$/],
   [E2E_MANAGER_EMAIL, '/settings/workspace', /^Workspace name$/],

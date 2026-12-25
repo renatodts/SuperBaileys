@@ -183,4 +183,6 @@ export const ai = {
   checkFirstAnswer: 'See the first answer',
   checkHideFirstAnswer: 'Hide the first answer',
   checkNotSent: 'First answer, not sent:',
+  byTheKnowledgeSearch: 'by the knowledge base search',
+  byTheKnowledgeSearchOf: 'by the knowledge base search of {listed}',
 } as const;

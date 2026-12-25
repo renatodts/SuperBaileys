@@ -121,6 +121,27 @@ try {
     const rows = await sql`select 1 from ${sql(table)} limit 1`;
     if (rows.length === 0) empty.push([table, '']);
   }
+  // a passage is of its document: the worker splits again what older rules split, and must find the same (AD-152)
+  if (empty.some(([table]) => table === 'kb_documents')) {
+    const insert = async (table, row) => {
+      const names = new Set((await columnsOf(table)).map((c) => c.name));
+      const of = Object.entries(known).filter(([c]) => names.has(c));
+      const [added] =
+        await sql`insert into ${sql(table)} ${sql({ ...Object.fromEntries(of), ...row })} returning id`;
+      return added.id;
+    };
+    const document = await insert('kb_documents', {
+      title: TEXT,
+      source: 'text',
+      content: TEXT,
+      chars: TEXT.length,
+      chunks: 1,
+    });
+    const [{ tsv }] = await sql`
+      select (setweight(to_tsvector('portuguese', ${TEXT}), 'A') || to_tsvector('portuguese', ${TEXT}))::text as tsv`;
+    await insert('kb_chunks', { document_id: document, position: 0, text: TEXT, tsv });
+    empty = empty.filter(([table]) => !['kb_documents', 'kb_chunks'].includes(table));
+  }
   // again while it helps: a row may need one of a table further on
   for (let before = Infinity; empty.length < before; ) {
     before = empty.length;

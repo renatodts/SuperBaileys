@@ -40,6 +40,8 @@ export interface Preset {
    * models are listed by `<account>/ai/models/search` (Cloudflare, AD-058). Default: OpenAI wire.
    */
   transcribeWire?: 'workers-ai';
+  /** Suggested for the knowledge base search; null: the provider has no embeddings (AD-152). */
+  embeddingModel?: string | null;
   /** Placeholder of the base URL field when the preset has no fixed address. */
   baseUrlHint?: string;
 }
@@ -51,6 +53,7 @@ export const PRESETS: readonly Preset[] = [
     baseUrl: 'https://api.openai.com/v1',
     maxTokensParam: 'max_completion_tokens',
     temperatureMax: 2,
+    embeddingModel: 'text-embedding-3-small',
   },
   {
     id: 'anthropic',
@@ -59,6 +62,7 @@ export const PRESETS: readonly Preset[] = [
     maxTokensParam: 'max_tokens',
     temperatureMax: 1,
     keyHeaders: { 'x-api-key': '{key}', 'anthropic-version': '2023-06-01' },
+    embeddingModel: null,
   },
   {
     id: 'gemini',
@@ -66,6 +70,7 @@ export const PRESETS: readonly Preset[] = [
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     maxTokensParam: 'max_tokens',
     temperatureMax: 2,
+    embeddingModel: 'gemini-embedding-001',
   },
   {
     id: 'openrouter',
@@ -80,6 +85,7 @@ export const PRESETS: readonly Preset[] = [
     baseUrl: 'https://api.groq.com/openai/v1',
     maxTokensParam: 'max_tokens',
     temperatureMax: 2,
+    embeddingModel: null,
   },
   {
     id: 'mistral',
@@ -90,6 +96,7 @@ export const PRESETS: readonly Preset[] = [
     temperatureMax: 1,
     transcribeResponseFormat: false,
     transcribeAs: 'mp3',
+    embeddingModel: 'mistral-embed',
   },
   {
     id: 'cloudflare',
@@ -102,6 +109,7 @@ export const PRESETS: readonly Preset[] = [
     transcribeResponseFormat: false,
     transcribeAs: 'mp3',
     transcribeWire: 'workers-ai',
+    embeddingModel: '@cf/baai/bge-m3',
   },
   {
     id: 'litellm',

@@ -25,6 +25,7 @@ import { Brand, Domain } from './brand';
 import { PlatformCurrency } from './currency';
 import { DealFields } from './deal-fields';
 import { DepartmentsAdmin } from './departments';
+import { KnowledgeSearch } from './knowledge-search';
 import { type OneTimeLink, useHeldLink } from './link-holder';
 import { SettingsDrawer, SettingsMenu } from './menu';
 import { OperationMode } from './mode';
@@ -73,6 +74,9 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
     connections: () => <AiConnections />,
     transcription: () => (
       <InWorkspace>{(id) => <TranscriptionSettings workspaceId={id} />}</InWorkspace>
+    ),
+    'knowledge-search': () => (
+      <InWorkspace>{(id) => <KnowledgeSearch key={id} workspaceId={id} />}</InWorkspace>
     ),
   },
   brand: { brand: () => <Brand />, domain: () => <Domain /> },

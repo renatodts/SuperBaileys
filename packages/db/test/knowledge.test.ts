@@ -4,8 +4,6 @@ import type { AiActor } from '../src/ai.js';
 import { toolSetup } from '../src/ai-tools.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
-  CHUNK_MAX,
-  chunkText,
   cleanExtracted,
   createDocument,
   deleteDocument,
@@ -117,33 +115,6 @@ describe('search form (criterion 9)', () => {
     const many = Array.from({ length: 20 }, (_, i) => `palavra${i}`).join(' ');
     expect(queryWords(many)).toHaveLength(12);
     expect(queryWords('a ! ?')).toEqual([]);
-  });
-});
-
-describe('chunks (criterion 5)', () => {
-  it('packs paragraphs up to 1,200 characters, then overlaps the previous end', () => {
-    const p = (c: string) => `${`${c}`.repeat(10)} `.repeat(45).trim();
-    const text = [p('a'), p('b'), p('c')].join('\n\n');
-    expect(p('a').length).toBeGreaterThan(480);
-    const parts = chunkText(text);
-    expect(parts).toHaveLength(2);
-    expect(parts[0]?.startsWith('aaaa')).toBe(true);
-    expect(parts[1]?.endsWith('cccccccccc')).toBe(true);
-    // the second starts with the end of the first, cut at a space
-    expect(parts[1]?.startsWith('bbbbbbbbbb')).toBe(true);
-    expect(parts.every((c) => c.length <= CHUNK_MAX)).toBe(true);
-  });
-
-  it('cuts a text with no spaces hard, with no overlap', () => {
-    const parts = chunkText('x'.repeat(3000));
-    expect(parts.map((c) => c.length)).toEqual([1200, 1200, 600]);
-  });
-
-  it('cuts at a sentence end when there is no blank line', () => {
-    const s = 'Frase curta de exemplo aqui. '.repeat(60).trim();
-    const parts = chunkText(s);
-    expect(parts[0]?.endsWith('.')).toBe(true);
-    expect(parts.every((c) => c.length <= CHUNK_MAX)).toBe(true);
   });
 });
 
@@ -361,11 +332,12 @@ describe('search_knowledge (criteria 8-13)', () => {
     expect(await inX((tx) => searchKnowledge(tx, id.x, ''))).toBe(NO_PASSAGE);
   });
 
-  it('returns at most 5 passages, ranked, numbered', async () => {
-    for (let i = 0; i < 7; i++) await addText(`Garantia ${i}`, `garantia ${'garantia '.repeat(i)}`);
+  it('returns at most 10 passages, ranked, numbered', async () => {
+    for (let i = 0; i < 12; i++)
+      await addText(`Garantia ${i}`, `garantia ${'garantia '.repeat(i)}`);
     const r = await inX((tx) => searchKnowledge(tx, id.x, 'garantia'));
-    expect(r.match(/^Trecho \d/gm)).toHaveLength(5);
-    expect(r).toMatch(/^Trecho 1 - Garantia 6:/);
+    expect(r.match(/^Trecho \d/gm)).toHaveLength(10);
+    expect(r).toMatch(/^Trecho 1 - Garantia 11:/);
   });
 
   it('searches only the given workspace', async () => {

@@ -19,11 +19,11 @@ export interface BotWorkspace {
 }
 
 /** The workspace of a page of Bots, remembered for every page with a picker. */
-export function useBotWorkspace(me: Me): BotWorkspace {
+export function useBotWorkspace(me: Me, wanted?: string): BotWorkspace {
   const list = me.workspaces
     .filter((c) => c.role === 'admin')
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const [id, pick] = useWorkspaceChoice(me.user.id, list);
+  const [id, pick] = useWorkspaceChoice(me.user.id, list, wanted);
   return { list, id, pick };
 }
 

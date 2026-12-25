@@ -1944,6 +1944,32 @@ export const botBuilderApplies = pgTable(
   (t) => [index('bot_builder_applies_workspace_idx').on(t.workspaceId, t.createdAt)],
 );
 
+/**
+ * The search of a workspace's knowledge base by meaning (132-knowledge-by-meaning, AD-152): a row is a
+ * workspace that has it on. RLS and the keys to the connection are in `0094_knowledge_by_meaning.sql`.
+ */
+export const kbSearch = pgTable(
+  'kb_search',
+  {
+    workspaceId: uuid('workspace_id')
+      .primaryKey()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    connectionId: uuid('connection_id').notNull(),
+    model: text('model').notNull(),
+    /** The connection's address when `space` was made: at another one the vectors may be others. */
+    baseUrl: text('base_url').notNull(),
+    /** Vectors are compared only inside one space; another connection, address or model is a new one. */
+    space: uuid('space').notNull(),
+    /** Failures in a row, when to try again and why it stopped. */
+    failures: integer('failures').notNull().default(0),
+    retryAt: timestamp('retry_at', { withTimezone: true }),
+    lastError: text('last_error'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('kb_search_connection_idx').on(t.connectionId)],
+);
+
 /** A searchable passage of a document (criterion 5); `tsv` from `searchForm` (criterion 9). */
 export const kbChunks = pgTable(
   'kb_chunks',
@@ -1954,6 +1980,12 @@ export const kbChunks = pgTable(
     position: integer('position').notNull(),
     text: text('text').notNull(),
     tsv: tsvector('tsv').notNull(),
+    /** The rules that split it (`CHUNKER_VERSION`); the version before writes none, which reads 1. */
+    chunker: integer('chunker').notNull().default(1),
+    /** What it means, one signed byte for each number (132-knowledge-by-meaning, AD-152). */
+    embedding: bytea('embedding'),
+    /** The `kb_search.space` it was made for; with no `embedding`, the provider refused the text. */
+    embeddingSpace: uuid('embedding_space'),
   },
   (t) => [
     uniqueIndex('kb_chunks_position_key').on(t.documentId, t.position),
