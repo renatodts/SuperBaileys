@@ -1063,7 +1063,7 @@ describe('76-ai-vision: the photos of a turn (criteria 3, 4, 6, 8)', () => {
     expect(await last()).toEqual(marker);
     await vision(true, ['m1-mini'], ['m2']);
     expect(await last()).toEqual(marker);
-    await vision(true, [], ['m1']);
+    await vision(true, [], ['models/m1']);
     expect(await last()).toEqual({ ...marker, image: key });
   });
 

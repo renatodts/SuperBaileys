@@ -1,0 +1,93 @@
+/* ComboBox (133-model-picker). Tokens come from apps/web/app/base.css. */
+.ui-combo {
+  position: relative;
+  min-width: 0;
+}
+.ui-combo > input {
+  width: 100%;
+  padding-right: 44px;
+  text-overflow: ellipsis;
+}
+/* the arrow is part of the box, never a button of its own beside it */
+.ui-combo > .ui-combo-open {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ui-combo > .ui-combo-open:hover {
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+}
+.ui-combo-open svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ui-combo-list {
+  position: fixed;
+  inset: auto;
+  max-height: 320px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--solid);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: start;
+  box-shadow: var(--lift);
+}
+.ui-combo-list p {
+  margin: 0;
+  padding: 8px 10px;
+}
+.ui-combo-list .ui-combo-empty {
+  color: var(--muted);
+}
+.ui-combo-list .ui-combo-group {
+  padding: 8px 10px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ui-combo-list [role="group"] + [role="group"] {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.ui-combo-list [role="option"] {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.ui-combo-list [role="option"].current {
+  font-weight: 600;
+}
+.ui-combo-list [role="option"]:hover,
+.ui-combo-list [aria-selected="true"] {
+  background: var(--hover);
+}
+@media (pointer: coarse) {
+  .ui-combo-list [role="option"] {
+    min-height: 44px;
+  }
+}

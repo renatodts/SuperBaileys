@@ -73,6 +73,11 @@ export function ChipsInput({
   const errorId = useId();
   const options = suggestions ? matchSuggestions(suggestions, items, text) : [];
   const showList = open && options.length > 0 && !disabled;
+  const list = useRef<HTMLDivElement>(null);
+  // near the end of a dialog the list would open out of sight
+  useEffect(() => {
+    if (showList) list.current?.scrollIntoView({ block: 'nearest' });
+  }, [showList]);
   const error = chipsError(items, validate);
 
   /** Adds `pieces`; what the field refused stays in the box. */
@@ -238,7 +243,7 @@ export function ChipsInput({
         />
       </div>
       {showList && (
-        <div className="ui-chips-list" id={listId} role="listbox" aria-label={label}>
+        <div ref={list} className="ui-chips-list" id={listId} role="listbox" aria-label={label}>
           {options.map((o, i) => (
             // biome-ignore lint/a11y/useKeyWithClickEvents: keys are handled by the combobox box
             <div

@@ -21,6 +21,7 @@ import type { Me } from '../../../../lib/types';
 import { TopBar } from '../../../chrome';
 import { ConnectionOptions } from '../../../connection-options';
 import { rich, useT } from '../../../i18n';
+import { ModelField, useModels } from '../../../model-field';
 import { FieldBones } from '../../../skeletons';
 import { ErrorLine, Hint, MoreMenu, Tabs } from '../../../ui';
 import { Icon } from '../../../visual';
@@ -80,8 +81,6 @@ export function draftBody(
   return { ok: true, temperature: t.value, maxTokens };
 }
 
-const modelsFailedText = (tr: Translate) => tr('ai.couldntListThisConnectionsModels');
-
 const errText = (tr: Translate, err: unknown) =>
   aiErrorText(
     tr,
@@ -96,10 +95,6 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
   const [agent, setAgent] = useState<AiAgentDetail | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [connections, setConnections] = useState<ConnectionChoice[]>([]);
-  const [models, setModels] = useState<string[] | null>(null);
-  /** What the provider just said about images, and which connection it was asked about. */
-  const [said, setSaid] = useState<{ connectionId: string; images: string[] } | null>(null);
-  const [modelsFailed, setModelsFailed] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const setNotice = useToast('success');
@@ -126,34 +121,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
     void load();
   }, [load]);
 
-  const connectionId = draft?.connectionId;
-  const loadModels = useCallback(
-    async (cid: string) => {
-      setModels(null);
-      setModelsFailed(null);
-      try {
-        const r = await api<
-          { ok: true; models: string[]; images: string[] | null } | { ok: false; code: string }
-        >(`/ai-connections/${cid}/models`);
-        if (r.ok) {
-          setModels(r.models);
-          if (r.images) setSaid({ connectionId: cid, images: r.images });
-        } else setModelsFailed(modelsFailedText(tr));
-      } catch (err) {
-        // a refusal of the api itself (429 models_rate_limited) says why (21 criterion 9)
-        setModelsFailed(
-          err instanceof ApiError && err.code === 'models_rate_limited'
-            ? errText(tr, err)
-            : modelsFailedText(tr),
-        );
-      }
-    },
-    [tr],
-  );
-
-  useEffect(() => {
-    if (connectionId) void loadModels(connectionId);
-  }, [connectionId, loadModels]);
+  const list = useModels(draft?.connectionId || null);
 
   if (failed) {
     return (
@@ -245,7 +213,6 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
     }
   }
 
-  const listId = `models-${id}`;
   const checked = draftBody(tr, draft);
   const chosen = connections.find((c) => c.id === draft.connectionId);
   const model = draft.model.trim();
@@ -253,7 +220,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
     draft.readImages &&
     model !== '' &&
     chosen !== undefined &&
-    !seesImages(model, chosen, said?.connectionId === chosen.id ? said.images : null);
+    !seesImages(model, chosen, list.images);
 
   /** Where who reads this can change the chosen connection. */
   const place = chosen?.own
@@ -350,24 +317,15 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                     </select>
                     <Hint id="connection-help">{lgpdNotice(tr)}</Hint>
                   </label>
-                  <label className="wide">
-                    {tr('common.model')}
-                    <input
-                      value={draft.model}
-                      maxLength={200}
-                      list={models && models.length > 0 ? listId : undefined}
-                      placeholder={tr('ai.eGGpt4oMini')}
-                      onChange={(e) => set({ model: e.target.value })}
-                    />
-                    {models && models.length > 0 && (
-                      <datalist id={listId}>
-                        {models.map((m) => (
-                          <option key={m} value={m} />
-                        ))}
-                      </datalist>
-                    )}
-                    {modelsFailed && <span className="muted">{modelsFailed}</span>}
-                  </label>
+                  <ModelField
+                    wide
+                    use="chat"
+                    label={tr('common.model')}
+                    value={draft.model}
+                    list={list}
+                    placeholder={tr('ai.eGGpt4oMini')}
+                    onChange={(model) => set({ model })}
+                  />
                   <p className="wide muted model-note" role="status">
                     {blind && blindText}
                   </p>

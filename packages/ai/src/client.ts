@@ -331,7 +331,9 @@ export function createAiClient(opts: AiClientOptions): AiClient {
       if (!Array.isArray(data)) throw new AiError('ai_bad_response');
       const ids = data
         .map((m) => (m && typeof m === 'object' ? (m as { id?: unknown }).id : undefined))
-        .filter((id): id is string => typeof id === 'string' && id.length > 0);
+        .filter((id): id is string => typeof id === 'string' && id.length > 0)
+        // Gemini lists `models/<name>`; its calls and our suggestions use the name (133-model-picker 12)
+        .map((id) => (conn.preset === 'gemini' ? id.replace(/^models\//, '') : id));
       const said = imageModels(data.map((m) => ({ name: m?.id, sees: entrySeesImages(m) })));
       const asks = conn.preset === 'litellm' || conn.preset === 'custom';
       return { models: sorted(ids), images: said ?? (asks ? await litellmImages(conn) : null) };

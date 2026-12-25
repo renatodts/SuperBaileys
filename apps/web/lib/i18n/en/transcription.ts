@@ -29,7 +29,7 @@ export const transcription = {
   audioTranscription: 'Audio transcription',
   transcribeAudio: 'Transcribe audio',
   doesntTranscribeAudio: " (doesn't transcribe audio)",
-  eGWhisperLargeV3Turbo: 'e.g. whisper-large-v3-turbo',
+  eGWhisperLargeV3Turbo: 'E.g. whisper-large-v3-turbo',
   noAiConnectionsYet: 'Add an AI connection to transcribe audio.',
   addConnection: 'Open AI connections',
   thisProviderDoesntOfferAudioTranscription:

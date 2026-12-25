@@ -14,9 +14,11 @@ import {
   presetAddress,
 } from '../../lib/ai';
 import { ApiError, api } from '../../lib/client';
+import { modelUse, offTheList } from '../../lib/models';
 import { addressExample, providerName } from '../../lib/server-text';
 import { FormDialog } from '../form-dialog';
 import { useT } from '../i18n';
+import { ModelField, useModels } from '../model-field';
 import { Hint } from '../ui';
 
 /** What the api refuses in the fields that are under "More options". */
@@ -77,6 +79,10 @@ export function ConnectionForm({
   const usual = presetAddress(chosen, owner !== null);
   /** Fixed while it is typed in: the field never moves under the fingers. */
   const inSight = ownAddress(preset) || (connection !== null && connection.baseUrl !== usual);
+  /** The list comes from what is saved, so not while the address or the key is another one. */
+  const listed =
+    connection !== null && apiKey === '' && (address?.trim() || usual) === connection.baseUrl;
+  const list = useModels(more && listed ? connection.id : null, owner === null);
   const hasKey = connection !== null && connection.keyState !== 'none';
   const keyHint = connection?.keyState === 'ok' ? connection.keyHint : null;
 
@@ -156,7 +162,10 @@ export function ConnectionForm({
       size="wide"
       onSave={save}
       onClose={onClose}
-      dirty={imageModels.join() !== (connection?.imageModels ?? []).join()}
+      dirty={
+        imageModels.join() !== (connection?.imageModels ?? []).join() ||
+        defaultModel !== (connection?.defaultModel ?? '')
+      }
       apart={
         connection &&
         hasKey && {
@@ -223,22 +232,29 @@ export function ConnectionForm({
         <div className="stack">
           <Fields>
             {!inSight && addressField}
-            <label className="wide">
-              {tr('connections.defaultModel')}
-              <input
-                aria-describedby="default-model-help"
-                value={defaultModel}
-                maxLength={200}
-                onChange={(e) => setDefaultModel(e.target.value)}
-              />
-              <Hint id="default-model-help">{tr('common.optional')}</Hint>
-            </label>
+            <ModelField
+              wide
+              use="chat"
+              label={tr('connections.defaultModel')}
+              value={defaultModel}
+              list={list}
+              plain={!listed}
+              help={tr(listed ? 'common.optional' : 'ai.optionalSaveToSeeModels')}
+              onChange={setDefaultModel}
+            />
             <div className="chips-field wide">
               <span className="field-label">{tr('connections.modelsThatAcceptImages')}</span>
               <ChipsInput
                 label={tr('connections.modelsThatAcceptImages')}
                 items={chipsOf(imageModels)}
                 describedBy="image-models-help"
+                {...(listed
+                  ? {
+                      suggestions: chipsOf(list.models.filter((m) => modelUse(m) === 'chat')),
+                      validate: (m: string) =>
+                        offTheList(m, list.models, 'chat') ? tr('ai.modelNotOnTheList') : null,
+                    }
+                  : {})}
                 onChange={(items) => setImageModels(chipLabels(items))}
               />
               <Hint id="image-models-help">{tr('connections.theAiAgentsThatUseThese')}</Hint>

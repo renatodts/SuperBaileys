@@ -22,6 +22,8 @@ Shared React components of the panel (AD-054, AD-057), consumed by `apps/web` as
   state; replaces every checkbox of the panel (AD-062)
 - `ChipsInput` (`src/chips-input.tsx`): a list of short values as chips, separators per field,
   optional suggestions, restricted picks that keep DB ids, per-chip validation; rules in `src/chips.ts`
+- `ComboBox` (`src/combo-box.tsx`): a text box with a list searched while typing, in groups; any text is a value. Rules in
+  `src/combo.ts`; `src/place-list.ts` says where a list opens, also for `VariableField`
 - `Menu` (`src/menu.tsx`): a button that opens a popover menu of actions and toggles, keyboard
   rules shared with chips (`listMove` in `src/chips.ts`); an item may show its keys (`hint`), be a link
   (`href`), one of several choices (`chosen`) or part of a named `group`; `compact` choices are one row of icons that leaves the menu open.
@@ -53,7 +55,7 @@ the panel's components still live in `apps/web/app` (`ui.tsx`, `visual.tsx`, `ke
 ## How to test it
 
 - `pnpm --filter @superbaileys/ui test` - vitest on the pure rules (`test/swipe.test.ts`,
-  `test/sort.test.ts`, `test/chips.test.ts`, `test/tour-place.test.ts`, `test/toast.test.ts`, `test/chat-end.test.ts`) and
+  `test/sort.test.ts`, `test/chips.test.ts`, `test/combo.test.ts`, `test/tour-place.test.ts`, `test/toast.test.ts`, `test/chat-end.test.ts`) and
   one render test (`test/skeleton.test.tsx`)
 - In a browser: `pnpm e2e tests/drawer.spec.ts` (drawer, on the phone) and
   `pnpm e2e tests/board.spec.ts` (sorting); look at the side panel and the section nav by hand

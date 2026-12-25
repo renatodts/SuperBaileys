@@ -94,7 +94,8 @@ export const ai = {
   tagsTheAiCanUse: 'Tags the AI can use',
   searchTag: 'Search tag',
   skills: 'Skills',
-  couldntListThisConnectionsModels: "Couldn't list this connection's models.",
+  couldntListThisConnectionsModels:
+    "Couldn't list this connection's models. Type the model's name.",
   noModel: 'no model',
   eGGpt4oMini: 'E.g. gpt-4o-mini',
   eGYouAreTheStores: "E.g. You are the store's salesperson. Answer in English, in short sentences.",
@@ -185,4 +186,13 @@ export const ai = {
   checkNotSent: 'First answer, not sent:',
   byTheKnowledgeSearch: 'by the knowledge base search',
   byTheKnowledgeSearchOf: 'by the knowledge base search of {listed}',
+  modelNotOnTheList: "This model isn't on the connection's list. Check the name.",
+  noModelFound: 'No model found. You can use the name you typed.',
+  modelsForConversations: 'For conversations',
+  modelsForTranscription: 'For audio transcription',
+  modelsForKnowledge: 'For knowledge base search',
+  otherModels: 'Other models',
+  optionalSaveToSeeModels: 'Optional. Save the connection to see its models.',
+  showModels: 'Show models',
+  noModelsToShow: 'This connection has no models to show.',
 } as const;

@@ -5,7 +5,6 @@ import {
   cutText,
   liveOutside,
   matchChoices,
-  placeList,
   slotAt,
   slotToSwap,
   stepVariables,
@@ -81,16 +80,5 @@ describe('the place in the text', () => {
   it('never cuts a variable in the line of a block', () => {
     expect(cutText('Pedido de {{produto}} feito', 16)).toBe('Pedido de …');
     expect(cutText('Pedido  {{produto}}', 40)).toBe('Pedido {{produto}}');
-  });
-  it('keeps the list inside what a phone shows over its keyboard', () => {
-    const list = { width: 300, height: 280 };
-    const view = { left: 0, top: 0, width: 390, height: 420 };
-    expect(placeList({ left: 200, top: 40, bottom: 60 }, list, view)).toEqual({
-      left: 82,
-      top: 66,
-      maxHeight: 280,
-    });
-    const over = placeList({ left: 20, top: 350, bottom: 370 }, list, view);
-    expect(over).toEqual({ left: 20, top: 64, maxHeight: 280 });
   });
 });

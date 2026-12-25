@@ -14,10 +14,13 @@ export { END_SLACK_PX } from './chat-end';
 export { ChatScroll, type ChatScrollHandle, type ChatScrollProps } from './chat-scroll';
 export * from './chips';
 export { ChipsInput, type ChipsInputProps } from './chips-input';
+export type { ComboGroup } from './combo';
+export { ComboBox, type ComboBoxProps } from './combo-box';
 export { Drawer, type DrawerProps } from './drawer';
 export { FieldGroup, type FieldGroupProps, Fields, WithUnit } from './form';
 export { ContextMenu, Menu, type MenuItem, type MenuProps } from './menu';
 export { Modal, type ModalProps } from './modal';
+export { placeList } from './place-list';
 export { SectionNav, type SectionNavItem, type SectionNavProps } from './section-nav';
 export { SIDE_PANEL_SHEET_MEDIA, SidePanel, type SidePanelProps } from './side-panel';
 export {

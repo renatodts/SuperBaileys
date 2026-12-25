@@ -1,6 +1,6 @@
 'use client';
 
-import { listMove } from '@superbaileys/ui';
+import { listMove, placeList } from '@superbaileys/ui';
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -13,7 +13,6 @@ import {
 import {
   matchChoices,
   missingIn,
-  placeList,
   type Slot,
   type StepVariables,
   slotAt,

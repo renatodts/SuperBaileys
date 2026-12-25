@@ -15,6 +15,7 @@
     "./chat-scroll.css": "./src/chat-scroll.css",
     "./switch.css": "./src/switch.css",
     "./chips.css": "./src/chips.css",
+    "./combo-box.css": "./src/combo-box.css",
     "./skeleton.css": "./src/skeleton.css",
     "./menu.css": "./src/menu.css",
     "./toast.css": "./src/toast.css",

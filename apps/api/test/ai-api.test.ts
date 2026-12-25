@@ -189,6 +189,7 @@ describe('AI connections of a workspace (131-workspace-ai-connections, AD-151)',
     ]);
     expect((await sara.get('/admin/ai/connections')).json().connections).toEqual([]);
     expect((await sara.post(`/admin/ai/connections/${mine}/test`)).statusCode).toBe(404);
+    expect((await sara.get(`/admin/ai/connections/${mine}/models`)).statusCode).toBe(404);
 
     // even with an address the guard lets the platform reach, nothing leaves on a workspace's connection
     await withSystem(owner.db, (tx) =>
@@ -1598,6 +1599,13 @@ describe('21-ai-review-fixes: the model list is rate-limited (criteria 8, 9)', (
       expect(
         await redis.get(`ai:models:connection:${connId}:${Math.floor(Date.now() / 60_000)}`),
       ).toBe('30');
+      // the platform's form asks by a route of its own, which only a super-admin has (133-model-picker 9)
+      const platform = `/admin/ai/connections/${connId}/models`;
+      expect((await bruno.get(platform)).statusCode).toBe(403);
+      expect((await (await as('sara')).get(platform)).json()).toMatchObject({
+        ok: true,
+        models: ['a-model'],
+      });
       // a limited user still gets 404 for a connection they cannot see: access comes first
       expect(
         (await bruno.get('/ai-connections/00000000-0000-4000-8000-000000000000/models')).statusCode,
