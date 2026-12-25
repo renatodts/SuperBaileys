@@ -1381,6 +1381,7 @@ describe('76-ai-vision: who reads images', () => {
         ok: true,
         models: ['a', 'b'],
         images: ['a'],
+        embeddings: [],
       });
       expect(await known()).toEqual(['a']);
       says('b');

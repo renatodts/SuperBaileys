@@ -265,8 +265,8 @@ export async function listModels(
   ) {
     throw new InboxError(429, 'models_rate_limited');
   }
-  const { models, images } = await describeModels(c.client, c.ownerDb, id, conn);
-  return { ok: true, models: models.slice(0, MODELS_LISTED), images };
+  const { models, images, embeddings } = await describeModels(c.client, c.ownerDb, id, conn);
+  return { ok: true, models: models.slice(0, MODELS_LISTED), images, embeddings };
 }
 
 /** How long a test call's slot can live: the loop's deadline, one last call, a margin (21 criterion 3). */

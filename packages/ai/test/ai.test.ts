@@ -180,6 +180,7 @@ describe('client against a fake provider', () => {
     expect(await ai().describeModels(conn({ preset: 'openai' }))).toEqual({
       models: ['a-model', 'b-model'],
       images: null,
+      embeddings: [],
     });
     const last = p.requests.at(-1);
     expect(last?.headers.authorization).toBe('Bearer sk-test-SECRET-1234');
@@ -248,10 +249,37 @@ describe('client against a fake provider', () => {
         expect(await ai().describeModels(conn())).toEqual({
           models: ['a-model', 'b-model'],
           images: null,
+          embeddings: [],
         });
       }
     } finally {
       p.reset('/model/info');
+    }
+  });
+
+  it('says which models make embeddings where the provider does (132-knowledge-by-meaning)', async () => {
+    const said = async (preset: string) => ai().describeModels(conn({ preset }));
+    const info = (model_name: string, mode: string | null) => ({
+      model_name,
+      model_info: { mode },
+    });
+    try {
+      p.on('/model/info', {
+        json: { data: [info('gpt', 'chat'), info('busca', 'embedding'), info('x', null)] },
+      });
+      expect((await said('litellm')).embeddings).toEqual(['busca']);
+      // OpenRouter lists them apart
+      p.on('/embeddings/models', { json: { data: [{ id: 'baai/bge-m3' }] } });
+      expect(await said('openrouter')).toEqual({
+        models: ['a-model', 'b-model', 'baai/bge-m3'],
+        images: null,
+        embeddings: ['baai/bge-m3'],
+      });
+      p.on('/embeddings/models', { status: 500, json: {} });
+      expect((await said('openrouter')).models).toEqual(['a-model', 'b-model']);
+    } finally {
+      p.reset('/model/info');
+      p.reset('/embeddings/models');
     }
   });
 
@@ -749,14 +777,18 @@ describe('Cloudflare Workers AI preset (42-cloudflare-preset criteria 1-6)', () 
         success: true,
         result: [
           { name: '@cf/openai/whisper-large-v3-turbo' },
-          { name: '@cf/meta/llama-3.1-8b-instruct' },
+          { name: '@cf/meta/llama-3.1-8b-instruct', task: { name: 'Text Generation' } },
+          { name: '@cf/baai/bge-m3', task: { name: 'Text Embeddings' } },
         ],
       },
     });
-    expect((await ai().describeModels(conn())).models).toEqual([
+    const list = await ai().describeModels(conn());
+    expect(list.models).toEqual([
+      '@cf/baai/bge-m3',
       '@cf/meta/llama-3.1-8b-instruct',
       '@cf/openai/whisper-large-v3-turbo',
     ]);
+    expect(list.embeddings).toEqual(['@cf/baai/bge-m3']);
   });
 
   it('other presets keep the OpenAI multipart wire (criterion 6)', () => {

@@ -13,6 +13,7 @@ interface Answer {
   path: string;
   models: string[];
   images: string[] | null;
+  embeddings: string[];
   /** The code of the refusal; null when the list came. */
   failed: string | null;
 }
@@ -21,6 +22,8 @@ export interface ModelList {
   models: string[];
   /** The ones the provider says accept images; null when it does not say, or is not known yet. */
   images: string[] | null;
+  /** The ones the provider says make embeddings. */
+  embeddings: string[];
   loading: boolean;
   failed: string | null;
   /** Asks again after a failure. */
@@ -39,12 +42,18 @@ export function useModels(connectionId: string | null, platform = false): ModelL
     if (!path) return;
     let gone = false;
     const say = (a: Partial<Answer>) => {
-      if (!gone) setAnswer({ path, models: [], images: null, failed: null, ...a });
+      if (!gone) setAnswer({ path, models: [], images: null, embeddings: [], failed: null, ...a });
     };
-    api<{ ok: true; models: string[]; images: string[] | null } | { ok: false; code: string }>(
-      path,
-    ).then(
-      (r) => say(r.ok ? { models: r.models, images: r.images } : { failed: r.code }),
+    api<
+      | { ok: true; models: string[]; images: string[] | null; embeddings: string[] }
+      | { ok: false; code: string }
+    >(path).then(
+      (r) =>
+        say(
+          r.ok
+            ? { models: r.models, images: r.images, embeddings: r.embeddings }
+            : { failed: r.code },
+        ),
       (err) => say({ failed: (err instanceof ApiError && err.code) || 'unknown' }),
     );
     return () => {
@@ -59,6 +68,7 @@ export function useModels(connectionId: string | null, platform = false): ModelL
   return {
     models: now?.models ?? [],
     images: now?.images ?? null,
+    embeddings: now?.embeddings ?? [],
     loading: path !== null && !now,
     failed: now?.failed ?? null,
     retry,
@@ -77,6 +87,7 @@ export function ModelField({
   use,
   placeholder,
   help,
+  none,
   wide,
   disabled,
   plain = false,
@@ -89,6 +100,8 @@ export function ModelField({
   placeholder?: string;
   /** Shown when nothing is wrong. */
   help?: string;
+  /** Said in the open list, and in place of `help`, when the connection has no model of this use. */
+  none?: string | undefined;
   wide?: boolean;
   disabled?: boolean;
   /** A text box alone: there is no list to ask for yet. */
@@ -113,8 +126,8 @@ export function ModelField({
       : list.failed === 'models_rate_limited'
         ? aiErrorText(tr, list.failed)
         : tr('ai.couldntListThisConnectionsModels');
-  const off = !plain && settled && !list.loading && !failure && offTheList(value, list.models, use);
-  const text = failure ?? (off ? tr('ai.modelNotOnTheList') : help);
+  const off = !plain && settled && !list.loading && !failure && offTheList(value, list, use);
+  const text = failure ?? (off ? tr('ai.modelNotOnTheList') : (none ?? help));
   return (
     <div className={wide ? 'field wide' : 'field'}>
       <label htmlFor={id}>{label}</label>
@@ -133,10 +146,10 @@ export function ModelField({
           id={id}
           value={value}
           onChange={onChange}
-          groups={modelGroups(tr, list.models, use)}
+          groups={modelGroups(tr, list.models, use, list.embeddings)}
           same={sameModel}
           listLabel={tr('ai.showModels')}
-          empty={(typed) => failure ?? tr(typed ? 'ai.noModelFound' : 'ai.noModelsToShow')}
+          empty={(typed) => failure ?? none ?? tr(typed ? 'ai.noModelFound' : 'ai.noModelsToShow')}
           loading={list.loading}
           onOpenChange={(on) => {
             setOpen(on);

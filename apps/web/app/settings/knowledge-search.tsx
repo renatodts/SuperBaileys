@@ -9,6 +9,7 @@ import {
   searchErrorText,
   searchState,
 } from '../../lib/knowledge-search';
+import { embeddingModels } from '../../lib/models';
 import { aiConnectionsHref } from '../../lib/settings';
 import { ConnectionOptions } from '../connection-options';
 import { useT } from '../i18n';
@@ -122,6 +123,14 @@ export function KnowledgeSearch({ workspaceId }: { workspaceId: string }) {
   }
   const offers = (c: ConnectionChoice) => c.embeddingModel !== null;
   const chosen = connections.find((c) => c.id === draft.connectionId);
+  const saved =
+    draft.connectionId === (setting.connectionId ?? '') && draft.model === setting.model;
+  // said before saving: a connection that only chats has nothing to pick (a saved choice was tried already)
+  const noModel =
+    !saved &&
+    !list.loading &&
+    list.failed === null &&
+    embeddingModels(list.models, list.embeddings).length === 0;
   return (
     <section className={BOX} aria-label={label}>
       <p className="muted">{tr('knowledge.searchHelp')}</p>
@@ -168,14 +177,13 @@ export function KnowledgeSearch({ workspaceId }: { workspaceId: string }) {
                 ? tr('knowledge.suggestedModel')
                 : undefined
             }
+            none={noModel ? tr('knowledge.noModelForTheSearch') : undefined}
             onChange={(model) => setDraft((d) => ({ ...d, model }))}
           />
         )}
       </Fields>
       {/* of what is saved: not beside another choice */}
-      {draft.connectionId === (setting.connectionId ?? '') && draft.model === setting.model && (
-        <State setting={setting} shared={isShared(setting.connectionId)} />
-      )}
+      {saved && <State setting={setting} shared={isShared(setting.connectionId)} />}
       <ErrorLine error={error} />
       <div className="row-actions">
         <button

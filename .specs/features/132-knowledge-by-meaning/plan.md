@@ -156,6 +156,15 @@ S1 (1 to 5), S2 (6 to 12), S3 (13 to 17), S4 (18, 19), which waits for 131's scr
 - Speed with 13,000 passages in one workspace: words 128 ms, both 240 ms (median), 272 ms at most; the event loop waits 12 ms at most. Read a page at a time after the review, the vectors alone take 93 ms (1,024 numbers) or 235 ms (3,072).
 - `bge-m3` itself is not measured yet: it needs a real connection. In dev, before a version tag: at least 50 of the 56 questions in the first 8, else Renato decides.
 
+## After delivery
+
+2026-12-25, Renato in dev: with a LiteLLM connection that only has conversation models, the field listed them under "Other models" and the provider refused each. Amends criterion 5 of 133 ("a guess never hides one") for this field alone:
+
+- The list SHALL have only models that make embeddings: the ones Cloudflare (`task`), LiteLLM (`model_info.mode`) and OpenRouter (`/embeddings/models`) say, and by the name elsewhere. Any name can still be typed.
+- WHEN a connection has none THEN the field SHALL say so before saving, and ask for another connection.
+
+**Review of it:** see [review.md](review.md#after-delivery).
+
 ## Out of scope
 
 Cuts chosen by an AI; embeddings run on our server; searching conversations by meaning.

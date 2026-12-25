@@ -31,9 +31,19 @@ describe('the models a field offers', () => {
     ]);
   });
 
+  it('offers the knowledge base search only what makes embeddings, by what the provider says or by the name', () => {
+    const offered = (models: string[], said: string[]) =>
+      modelGroups(tr, models, 'embedding', said).map((g) => g.options);
+    expect(offered(['bge-m3', 'gpt-4o', 'whisper-1', 'busca'], ['busca'])).toEqual([
+      ['bge-m3', 'busca'],
+    ]);
+    expect(offered(['chatgpt/gpt-6-luna'], [])).toEqual([[]]);
+  });
+
   it('says a model is off the list only when that means something', () => {
     const list = ['gpt-4o', 'models/gemini-3', 'llama3:latest', 'claude-x-20260101'];
-    const off = (m: string) => offTheList(m, list, 'chat');
+    const listed = (models: string[]) => ({ models, embeddings: [] });
+    const off = (m: string) => offTheList(m, listed(list), 'chat');
     expect(off('gpt-4p')).toBe(true);
     expect(off('claude-x-2')).toBe(true);
     for (const m of [
@@ -46,15 +56,13 @@ describe('the models a field offers', () => {
       'claude-x-latest',
     ])
       expect([m, off(m)]).toEqual([m, false]);
+    // a model that only chats is not one of the search's
+    expect(offTheList('gpt-4o', listed(['gpt-4o', 'bge-m3']), 'embedding')).toBe(true);
     // no list, a list with nothing for this use, a list that was cut
-    expect(offTheList('x', [], 'chat')).toBe(false);
-    expect(offTheList('x', ['gpt-4o'], 'embedding')).toBe(false);
+    expect(offTheList('x', listed([]), 'chat')).toBe(false);
+    expect(offTheList('x', listed(['gpt-4o']), 'embedding')).toBe(false);
     expect(
-      offTheList(
-        'x',
-        Array.from({ length: LIST_CUT }, (_, i) => `m${i}`),
-        'chat',
-      ),
+      offTheList('x', listed(Array.from({ length: LIST_CUT }, (_, i) => `m${i}`)), 'chat'),
     ).toBe(false);
   });
 

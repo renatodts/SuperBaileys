@@ -61,6 +61,8 @@ export const knowledge = {
     'With a connection, agents find the right answer even when the customer uses other words.',
   noConnectionOffersIt:
     'None of your connections offers this search. Add one from another provider.',
+  noModelForTheSearch:
+    'We found no model for this search in this connection. Choose another connection.',
   suggestedModel: 'Suggested model for this connection.',
   checkTheKeyThere: 'Check the API key in Connections.',
   checkTheKey: 'Check the API key',
