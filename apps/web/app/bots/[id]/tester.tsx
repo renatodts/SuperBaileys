@@ -2,7 +2,13 @@
 
 import { ChatScroll, type ChatScrollHandle } from '@superbaileys/ui';
 import { useEffect, useRef, useState } from 'react';
-import { aiErrorText, aiFailureText, type ReplyCheck, toolLineText } from '../../../lib/ai';
+import {
+  aiErrorText,
+  aiFailureText,
+  type ReplyCheck,
+  toolLineText,
+  toolPhoto,
+} from '../../../lib/ai';
 import {
   botErrorText,
   cleanFlow,
@@ -30,15 +36,18 @@ import {
 } from '../../../lib/flow-trace';
 import { useT } from '../../i18n';
 import { CheckLine } from '../check-line';
+import { ToolPhoto } from '../tool-photo';
 import { Trace } from './trace';
 
 interface Line {
-  who: 'bot' | 'customer' | 'system' | 'checked';
+  who: 'bot' | 'customer' | 'system' | 'tool' | 'checked';
   text: string;
   /** What the AI's check of its answer did (114-check-before-answer criterion 10). */
   check?: ReplyCheck;
   /** A call's answer, under its line (51-http-integrations criterion 20). */
   call?: SimHttpCall;
+  /** The product photo that a tool would send. */
+  photo?: string;
 }
 
 /** The api ends the test at the real run's limits; this only stops an older api that does not. */
@@ -189,8 +198,9 @@ export function Tester({
       },
     });
     const toolLines: Line[] = ((r.ok ? r.ai.tools : r.tools) ?? []).map((t) => ({
-      who: 'system',
+      who: 'tool',
       text: toolLineText(tr, t),
+      ...toolPhoto(t),
     }));
     if (!r.ok) {
       const text =
@@ -406,6 +416,7 @@ export function Tester({
           ) : (
             <div key={`${i.toString()}-${l.who}`} className={`tline ${l.who}`}>
               {l.text}
+              {l.photo && <ToolPhoto url={l.photo} />}
               {l.call && <CallAnswer call={l.call} />}
             </div>
           ),

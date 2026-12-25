@@ -8,6 +8,14 @@ the trigger alone, `workspaceId` in the audit rows, names of the platform checke
 of the workspace, the entry "Platform" of the picker, refused hosts, `publicOnly` required, texts of the limits. Left out: an owner on `ai_usage`, because
 what is left of a deleted connection is a count of tokens named "Deleted connection".
 
+**Review:** a fresh code reviewer and a fresh visual reviewer, one fix pass ([review.md](review.md)).
+**Side effects check:** audit, tenant isolation, access, error texts, migration, screen, copy, docs, decisions - none missing.
+**Docs check:** `docs/user-guide.md`, `docs/self-hosting.md`, `docs/architecture.md`, `docs/decisions.md`, the `AGENTS.md` of `packages/ai`, `packages/db`,
+`apps/api` and `apps/web`; `docs/privacy.md` stays true.
+
+**As built:** a test that fails also leaves its reason on the card until the page is loaded again; it is not stored. In Workspaces the cards of the
+shared connections do not say that a limit was reached, since it is of each workspace: the table of use does.
+
 ## Problem
 
 Renato, 2026-12-25: "I want to move the AI connections out of Platform to some other place in Settings, a menu of its own perhaps,

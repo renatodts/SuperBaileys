@@ -83,7 +83,12 @@ test('picks, changes and removes the bot of a number on its card (1, 7, 8, 9)', 
   await uses.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `.results/number-bot-uses-${info.project.name}.png` });
 
+  // Devices has one workspace at a time (130-devices-workspace criterion 1)
   await page.goto('/numbers');
+  await expect(page.getByRole('region', { name: 'Loja', exact: true })).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Workspace' }).selectOption(workspaceId);
+  await expect(page.getByRole('region', { name: 'Loja', exact: true })).toHaveCount(0);
   await card.getByRole('button', { name: `Trocar bot: ${label}` }).click();
   await expect(select).toHaveValue(botId);
   // saving without a new choice writes nothing (a colleague may have changed it meanwhile)

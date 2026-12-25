@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ERR_PHOTO_FAILED,
+  ERR_PHOTO_LIMIT,
+  ERR_PHOTO_UNKNOWN,
   ERR_QUANTITY,
   ERR_SHOP,
   findProducts,
+  productPhotos,
   productSearch,
   type ShopProduct,
   shopList,
@@ -150,6 +154,57 @@ describe('search_products (criteria 3, 4, 6)', () => {
   it('forbids guessing when the store does not answer', async () => {
     const run = productSearch(async () => ({ ok: false, code: 'timeout' }));
     expect(await run({ query: 'calma' })).toEqual({ content: ERR_SHOP, ok: false });
+  });
+});
+
+describe('send_product_photo (130-send-product-photo criteria 1, 3, 4)', () => {
+  const at = (n: number) => `https://loja.example.com/${n}.jpg`;
+  const list = [
+    ...[1, 2, 3, 4].map((n) => product(`Vela ${n}`, '100 g', { imageUrl: at(n) })),
+    product('Camiseta', 'M', { imageUrl: at(5) }),
+    product('Camiseta', 'G', { imageUrl: at(5), status: 'sold_out' }),
+    // one picture for two products is of neither
+    product('Aro', '', { imageUrl: at(7) }),
+    product('Base', '', { imageUrl: at(7) }),
+    product('Boné', '', { imageUrl: at(6), status: 'off' }),
+  ];
+  const look = async () => ({ ok: true as const, products: list, currency: 'BRL' as const });
+
+  it('sends only what the store sells, each once, up to the limit', async () => {
+    const made: string[] = [];
+    const { send, drop } = productPhotos({
+      look,
+      prepare: async (p) => {
+        made.push(p.caption);
+        return !p.url.endsWith('/4.jpg');
+      },
+    });
+    expect((await send({ photo: at(6) })).content).toBe(ERR_PHOTO_UNKNOWN);
+    expect((await send({ photo: 'https://outro.example.com/1.jpg' })).ok).toBe(false);
+    // a photo of several sizes names no size
+    expect(await send({ photo: at(5) })).toMatchObject({ ok: true });
+    expect((await send({ photo: at(4) })).content).toBe(ERR_PHOTO_FAILED);
+    for (const n of [1, 1, 2]) expect((await send({ photo: at(n) })).ok).toBe(true);
+    expect((await send({ photo: at(3) })).content).toBe(ERR_PHOTO_LIMIT);
+    drop();
+    expect((await send({ photo: at(7) })).ok).toBe(true);
+    expect(made).toEqual([
+      'Camiseta',
+      'Vela 4 (100 g)',
+      'Vela 1 (100 g)',
+      'Vela 2 (100 g)',
+      'Foto do produto',
+    ]);
+  });
+
+  it('a full group takes none, and "Test" says which would go', async () => {
+    const full = productPhotos({ look, max: 0, prepare: async () => true }).send;
+    expect((await full({ photo: at(1) })).content).toBe(ERR_PHOTO_LIMIT);
+    expect(await productPhotos({ look }).send({ photo: at(1) })).toMatchObject({
+      ok: true,
+      simulated: true,
+      args: { product: 'Vela 1 (100 g)', photo: at(1) },
+    });
   });
 });
 

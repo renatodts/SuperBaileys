@@ -7,6 +7,7 @@ import { api } from '../lib/client';
 import type { MessageKey } from '../lib/i18n';
 import { severalWorkspaces } from '../lib/mode';
 import { navItems, placeName } from '../lib/nav';
+import { numbersHref } from '../lib/numbers';
 import { listenRealtime } from '../lib/realtime';
 import type { Theme } from '../lib/theme';
 import type { Me, NumberItem } from '../lib/types';
@@ -228,7 +229,7 @@ export function NumbersBanner({ me, numbers }: { me: Me; numbers: NumberItem[] |
                 workspace: n.workspace.name,
               })
             : tr('shell.theNumberNIsDisconnected', { n: n.label })}{' '}
-          <a href="/numbers">{tr('shell.seeNumbers')}</a>
+          <a href={numbersHref(n.workspace.id)}>{tr('shell.seeNumbers')}</a>
         </p>
       ))}
     </div>

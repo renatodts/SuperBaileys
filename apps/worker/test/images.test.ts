@@ -6,6 +6,7 @@ import type { MediaStore } from '@superbaileys/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withPhotos } from '../src/bot-ai.js';
 import { createPhotoReader, toSmallJpeg } from '../src/images.js';
+import { toWhatsAppJpeg } from '../src/product-photo.js';
 
 // 76-ai-vision criterion 5: a stored photo becomes a small JPEG, or its message keeps the marker.
 
@@ -84,6 +85,25 @@ describe('toSmallJpeg', () => {
     expect(Date.now() - started).toBeLessThan(3000);
     await expect(toSmallJpeg(jpeg, AbortSignal.abort(), slow)).rejects.toThrow();
     expect(leftovers()).toEqual([]);
+  });
+});
+
+describe('toWhatsAppJpeg (130-send-product-photo criterion 2)', () => {
+  it('makes a JPEG of a WebP, up to 1600 px, with white where it was transparent', async () => {
+    const webp = picture('2000x1000', 'big.webp');
+    expect(sizeOf(await toWhatsAppJpeg(webp, soon()))).toBe('mjpeg,1600,800');
+    const clear = join(dir, 'clear.webp');
+    const made = spawnSync('ffmpeg', [
+      ...['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=black@0.0:s=64x64,format=rgba'],
+      ...['-frames:v', '1', '-lossless', '1', clear],
+    ]);
+    expect(made.stderr.toString()).toBe('');
+    writeFileSync(join(dir, 'white.jpg'), await toWhatsAppJpeg(readFileSync(clear), soon()));
+    const pixel = spawnSync('ffmpeg', [
+      ...['-loglevel', 'error', '-i', join(dir, 'white.jpg'), '-vf', 'scale=1:1'],
+      ...['-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
+    ]).stdout;
+    expect(pixel[0]).toBeGreaterThan(245);
   });
 });
 

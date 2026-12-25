@@ -131,6 +131,49 @@ function failureOf(err: unknown): HttpFailure {
   return 'http_unreachable';
 }
 
+type Raw =
+  { ok: true; status: number; body: Buffer } | { ok: false; code: HttpFailure; status?: number };
+
+/** The guarded request both callers share; never throws for what the other side does. */
+async function request(call: HttpCall, headers: Headers, o: HttpOptions): Promise<Raw> {
+  try {
+    const url = new URL(call.url);
+    const host = bareHost(url.hostname);
+    if (url.username || url.password) return { ok: false, code: 'blocked_url' };
+    if (!o.testHosts?.includes(host)) {
+      if (o.privateHosts.includes(host)) return { ok: false, code: 'blocked_url' };
+      assertHostAllowed(url, []);
+    }
+    const res = await fetch(url, {
+      method: call.method,
+      headers: [...headers],
+      ...(call.body !== undefined ? { body: call.body } : {}),
+      redirect: 'manual',
+      dispatcher: agentFor(o),
+      signal: AbortSignal.timeout(o.timeoutMs ?? HTTP_TIMEOUT_MS),
+    });
+    // a redirect could lead anywhere, the internal network included
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => undefined);
+      return { ok: false, code: 'http_redirect', status: res.status };
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of res.body ?? []) {
+      const buf = Buffer.from(chunk as Uint8Array);
+      size += buf.length;
+      // leaving the loop cancels the body
+      if (size > (o.maxBytes ?? HTTP_ANSWER_MAX)) {
+        return { ok: false, code: 'http_too_large', status: res.status };
+      }
+      chunks.push(buf);
+    }
+    return { ok: true, status: res.status, body: Buffer.concat(chunks) };
+  } catch (err) {
+    return { ok: false, code: failureOf(err) };
+  }
+}
+
 /** One request; never throws for what the other side does. Nothing of it may be logged (AD-006). */
 export async function sendHttp(
   call: HttpCall,
@@ -145,51 +188,35 @@ export async function sendHttp(
     text: '',
     durationMs: Date.now() - started,
   });
+  const headers = new Headers({ accept: 'application/json', 'user-agent': 'SuperBaileys' });
   try {
-    const url = new URL(call.url);
-    const host = bareHost(url.hostname);
-    if (url.username || url.password) return fail('blocked_url');
-    if (!o.testHosts?.includes(host)) {
-      if (o.privateHosts.includes(host)) return fail('blocked_url');
-      assertHostAllowed(url, []);
-    }
-    const headers = new Headers({ accept: 'application/json', 'user-agent': 'SuperBaileys' });
     for (const h of call.headers) headers.set(h.name, h.value);
     if (call.body !== undefined) headers.set('content-type', 'application/json');
     // last, so nothing typed in the step replaces it
     if (auth) headers.set(auth.name, auth.value);
-    const res = await fetch(url, {
-      method: call.method,
-      headers: [...headers],
-      ...(call.body !== undefined ? { body: call.body } : {}),
-      redirect: 'manual',
-      dispatcher: agentFor(o),
-      signal: AbortSignal.timeout(o.timeoutMs ?? HTTP_TIMEOUT_MS),
-    });
-    // a redirect could lead anywhere, the internal network included
-    if (res.status >= 300 && res.status < 400) {
-      await res.body?.cancel().catch(() => undefined);
-      return fail('http_redirect', res.status);
-    }
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const chunk of res.body ?? []) {
-      const buf = Buffer.from(chunk as Uint8Array);
-      size += buf.length;
-      // leaving the loop cancels the body
-      if (size > (o.maxBytes ?? HTTP_ANSWER_MAX)) return fail('http_too_large', res.status);
-      chunks.push(buf);
-    }
-    const raw = Buffer.concat(chunks)
-      .toString('utf8')
-      .replace(/^\ufeff/, '');
-    return {
-      ok: res.status >= 200 && res.status < 300,
-      status: res.status,
-      text: maskSecrets(raw, auth ? [auth.value, ...auth.mask] : []),
-      durationMs: Date.now() - started,
-    };
   } catch (err) {
     return fail(failureOf(err));
   }
+  const r = await request(call, headers, o);
+  if (!r.ok) return fail(r.code, r.status);
+  const raw = r.body.toString('utf8').replace(/^\ufeff/, '');
+  return {
+    ok: r.status >= 200 && r.status < 300,
+    status: r.status,
+    text: maskSecrets(raw, auth ? [auth.value, ...auth.mask] : []),
+    durationMs: Date.now() - started,
+  };
+}
+
+/** The bytes of a public file, asked with no credential; a code when there are none. */
+export async function getFile(
+  url: string,
+  o: HttpOptions & { accept: string },
+): Promise<{ ok: true; body: Buffer } | { ok: false; code: HttpFailure | 'http_status' }> {
+  const headers = new Headers({ accept: o.accept, 'user-agent': 'SuperBaileys' });
+  const r = await request({ method: 'GET', url, headers: [] }, headers, o);
+  if (!r.ok) return { ok: false, code: r.code };
+  return r.status >= 200 && r.status < 300 && r.body.length > 0
+    ? { ok: true, body: r.body }
+    : { ok: false, code: 'http_status' };
 }

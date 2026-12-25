@@ -20,6 +20,7 @@ import {
   weekdays,
 } from '../../../lib/bots';
 import type { Positions } from '../../../lib/canvas';
+import { numbersHref } from '../../../lib/numbers';
 import { useT } from '../../i18n';
 import { Hint } from '../../ui';
 import { Icon } from '../../visual';
@@ -235,7 +236,7 @@ export function FlowSettings({
             ))}
           </ul>
         )}
-        <a href="/numbers">{tr('flow.goToNumbers')}</a>
+        <a href={numbersHref(agent.workspaceId)}>{tr('flow.goToNumbers')}</a>
       </section>
     </>
   );
