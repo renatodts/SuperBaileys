@@ -324,6 +324,13 @@ export async function processBotAi(
             options.productPhotos,
           )
         : null;
+    const photo = shop
+      ? productPhotos({
+          look: shop,
+          max: call.photos?.max ?? 0,
+          prepare: async (p) => (going ? going.prepare(p) : false),
+        })
+      : null;
     const execute = createToolExecutor({
       offered: new Set(call.offered),
       skills: call.skills,
@@ -365,14 +372,10 @@ export async function processBotAi(
       },
       // 36-knowledge-base criteria 9, 12: read only, under the conversation's tenant
       knowledge: async (query) => ({ content: await knowledge(query), ok: true }),
-      ...(shop
+      ...(shop && photo
         ? {
             products: productSearch(shop),
-            photo: productPhotos({
-              look: shop,
-              max: call.photos?.max ?? 0,
-              prepare: async (photo) => (going ? going.prepare(photo) : false),
-            }),
+            photo: photo.send,
           }
         : {}),
       ...(turnMcp
@@ -414,6 +417,7 @@ export async function processBotAi(
               readOnlyMcp: new Set(call.mcp.filter((e) => e.readOnly).map((e) => e.modelName)),
               knowledge,
               ...(shop ? { shop } : {}),
+              ...(photo ? { dropPhotos: photo.drop } : {}),
               current: () => turnIsCurrent(db, ref),
               onCall: (u) => recordBotUsage(db, { ...usage, ...u }, new Date(), 'check'),
             },

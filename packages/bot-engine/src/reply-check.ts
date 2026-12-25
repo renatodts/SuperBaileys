@@ -354,7 +354,7 @@ export function correctionNotice(i: {
       ? ['- As fotos que você já enviou nesta resposta vão junto com ela.']
       : i.photos === 'dropped'
         ? [
-            `- As fotos que você tinha escolhido não vão mais. Se o cliente ainda precisa de uma, chame ${PHOTO_TOOL} de novo, com a certa; se não, não fale de foto.`,
+            `- As fotos que você tinha escolhido não vão mais. Se o cliente ainda precisa de uma, chame ${PHOTO_TOOL} de novo, com a certa; se não, não fale de foto na resposta.`,
           ]
         : []),
     ...(i.attendant
@@ -367,7 +367,9 @@ export function correctionNotice(i: {
           `- A rota ${i.route.name} já escolhida continua valendo, com os dados ${clip(i.route.arguments, 300)}. Se algum deles está errado, chame a rota de novo com os dados certos e o texto na mesma resposta; se não, escreva só o texto.`,
         ]
       : []),
-    `- Se a conferência errou e a resposta acima está certa, responda só ${KEEP}.`,
+    i.photos === 'dropped'
+      ? `- Se o texto da resposta acima está certo assim, com a foto que você chamar agora ou sem nenhuma, responda só ${KEEP}.`
+      : `- Se a conferência errou e a resposta acima está certa, responda só ${KEEP}.`,
     'O cliente não viu a resposta acima nem este aviso: não os cite e não peça desculpas por eles.',
   ].join('\n');
 }

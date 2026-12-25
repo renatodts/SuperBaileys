@@ -185,6 +185,12 @@ describe('runBotTurn', () => {
       const other = await sent([...first, wrong(true), says('', photo(2)), says('Esta aqui.')]);
       expect(other.photos).toEqual(['https://x/2.jpg']);
       expect(other.asked[3]?.messages.at(-1)?.content).toContain('não vão mais');
+      // keeping the text keeps no refused photo, nor words that show one
+      const kept = await sent([...first, wrong(true), says('', photo(2)), says('MANTER')]);
+      expect(kept).toMatchObject({ photos: ['https://x/2.jpg'], text: PRICE });
+      const shows = says('Segue a foto! Custa R$ 99,00.');
+      const none = await sent([says('', photo(1)), shows, wrong(true), says('MANTER')]);
+      expect(none).toMatchObject({ photos: [], text: HAND_OFF_TEXT });
       expect((await sent([...first, wrong(false), new Error('boom')])).photos).toEqual([]);
     });
   });

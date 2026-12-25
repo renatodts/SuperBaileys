@@ -90,12 +90,23 @@ describe('the bot follow-up (criteria 4, 5)', () => {
   it('asks for a photo it speaks of and did not send (130-send-product-photo)', () => {
     const ask = botFollowUp(['search_products', 'send_product_photo']);
     const looked = [{ name: 'search_products' }];
-    for (const t of ['Segue a foto da vela!', 'Vou te mandar a foto agora.']) {
+    for (const t of [
+      'Segue a foto da vela!',
+      'Vou te mandar a foto agora.',
+      'Olha a foto da caneca!',
+      '[imagem] Caneca de cerâmica',
+    ]) {
       expect(ask(says(t), looked)).not.toBeNull();
       expect(ask(says(t), [...looked, { name: 'send_product_photo' }])).toBeNull();
       expect(botFollowUp(['search_products'])(says(t), looked)).toBeNull();
     }
-    for (const t of ['Quer ver uma foto?', 'Não tenho foto desse produto.', 'Custa R$ 10.']) {
+    for (const t of [
+      'Quer ver uma foto?',
+      'Não tenho foto desse produto.',
+      'Não enviei a foto, ela falhou.',
+      'Como na foto acima, é azul.',
+      'Custa R$ 10.',
+    ]) {
       expect(ask(says(t), looked)).toBeNull();
     }
   });

@@ -3,6 +3,7 @@ import {
   botFollowUp,
   type CheckedCall,
   changesThings,
+  claimsPhoto,
   correctionNotice,
   currentCall,
   HAND_OFF_TEXT,
@@ -63,6 +64,8 @@ export interface BotTurnInput extends Omit<LoopInput, 'followUp' | 'rename' | 'c
     knowledge?: (query: string) => Promise<string>;
     /** The store of the workspace, as this turn read it or reads it now (AD-140). */
     shop?: ShopLook;
+    /** Frees the places of the photos chosen so far: the reader refused them (AD-150). */
+    dropPhotos?: () => void;
     /** Whether the turn is still the conversation's current one; asked before each step. */
     current?: () => Promise<boolean>;
     /** One usage row for each call of the check. */
@@ -166,6 +169,7 @@ export async function runBotTurn(input: BotTurnInput): Promise<BotTurnResult> {
   let fix: { loop: LoopResult; answer: ChatResult | null; photos: string[] } | null = null;
   try {
     if (!(await current())) return { ...settled, checkSpent: spent };
+    if (wrongPhoto) check.dropPhotos?.();
     fix = await correct(input, first, answer, calls, problems, check.readOnlyMcp, count, {
       chosen,
       wrong: wrongPhoto,
@@ -176,16 +180,14 @@ export async function runBotTurn(input: BotTurnInput): Promise<BotTurnResult> {
   // a write it asked for was refused: the history must not list it as used
   const looked = (fix?.loop.tools ?? []).filter((t) => !changesThings(t.name, check.readOnlyMcp));
   const tools = [...first.tools, ...looked];
+  const going = [...new Set([...(wrongPhoto ? [] : chosen), ...(fix?.photos ?? [])])];
+  /** Its photo was refused and no other goes, but the text still shows one. */
+  const promises = (text: string) => wrongPhoto && going.length === 0 && claimsPhoto(text);
   const end = (out: ChatResult, status: ReplyCheck['status']): BotTurnResult => ({
     ...settled,
     answer: out,
     tools,
-    photos:
-      status === 'handed_off'
-        ? []
-        : status === 'kept'
-          ? chosen
-          : [...new Set([...(wrongPhoto ? [] : chosen), ...(fix?.photos ?? [])])],
+    photos: status === 'handed_off' ? [] : going,
     check: {
       status,
       problems: found,
@@ -202,9 +204,10 @@ export async function runBotTurn(input: BotTurnInput): Promise<BotTurnResult> {
       const toPerson = next.toolCalls.some((c) => c.function.name === ATTENDANT_TOOL);
       return end({ ...next, text: text || (toPerson ? HAND_OFF_TEXT : '') }, 'fixed');
     }
-    if (said === 'kept') return end(answer, 'kept');
+    if (said === 'kept' && !promises(answer.text)) return end(answer, 'kept');
     // the route it had chosen still stands
-    if (text) return end({ ...next, text, toolCalls: answer.toolCalls }, 'fixed');
+    if (text && !promises(text))
+      return end({ ...next, text, toolCalls: answer.toolCalls }, 'fixed');
   }
   const attendant = input.isFinal(ATTENDANT_TOOL);
   return end(

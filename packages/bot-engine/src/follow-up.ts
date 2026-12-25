@@ -157,7 +157,10 @@ function botNotice(offered: readonly string[]): string {
 const PHOTO = /\b(?:fotos?|imagem|imagens)\b/;
 /** Says that a photo comes with the answer. */
 const SHOWS =
-  /\b(?:segue|seguem|aqui (?:esta|estao|vai|vao)|enviei|mandei|te (?:envio|mando))\b[^.!?\n]{0,40}\b(?:fotos?|imagem|imagens)\b/;
+  /(?<!\bnao (?:te |lhe )?)\b(?:segue|seguem|aqui (?:esta|estao|vai|vao)|olha|ess?a e|esta e|enviei|enviando|mandei|mandando|te (?:envio|mando|mostro))\b[^.!?\n]{0,20}\b(?:fotos?|imagem|imagens)\b(?! (?:acima|anterior))|^\s*\[(?:foto|imagem)\b/;
+
+/** Whether an answer tells the customer that a photo came with it. */
+export const claimsPhoto = (reply: string): boolean => SHOWS.test(fold(reply));
 
 /** An answer that speaks of a photo it neither sent nor gave the address of (130-send-product-photo). */
 function owesPhoto(reply: string): boolean {

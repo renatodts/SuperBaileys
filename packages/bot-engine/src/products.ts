@@ -243,11 +243,17 @@ export interface PhotoOptions {
   max?: number;
 }
 
-/** `send_product_photo` of one turn: only a photo of what the store sells now, each once. */
+/** The caption of a photo that several products share, which names none of them. */
+const SHARED_PHOTO = 'Foto do produto';
+
+/**
+ * `send_product_photo` of one turn: only a photo of what the store sells now, each once. `drop` frees
+ * the places of the photos chosen so far, when the check of the answer refused them.
+ */
 export function productPhotos(o: PhotoOptions) {
   const max = Math.min(PHOTOS_PER_ANSWER, o.max ?? PHOTOS_PER_ANSWER);
   const going = new Set<string>();
-  return async (args: Record<string, string>): Promise<ToolOutcome> => {
+  const send = async (args: Record<string, string>): Promise<ToolOutcome> => {
     const url = args.photo?.trim() ?? '';
     const r = await o.look();
     if (!r.ok) return { content: ERR_SHOP, ok: false };
@@ -255,7 +261,11 @@ export function productPhotos(o: PhotoOptions) {
     if (!url || !first) return { content: ERR_PHOTO_UNKNOWN, ok: false };
     // one photo for several sizes says nothing of the size
     const caption = clip(
-      others.length > 0 ? first.name.replace(/\s+/g, ' ') : titleOf(first),
+      others.some((p) => p.name !== first.name)
+        ? SHARED_PHOTO
+        : others.length > 0
+          ? first.name.replace(/\s+/g, ' ')
+          : titleOf(first),
       CAPTION_MAX,
     );
     if (!going.has(url)) {
@@ -270,6 +280,7 @@ export function productPhotos(o: PhotoOptions) {
       ? { content, ok: true }
       : { content, ok: true, simulated: true, args: { product: caption, photo: url } };
   };
+  return { send, drop: () => going.clear() };
 }
 const CAPTION_MAX = 200;
 

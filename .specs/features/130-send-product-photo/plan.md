@@ -1,7 +1,8 @@
 # AI agents send the store's product photo
 
-**Review:** pending
+**Review:** sent at 66e76a4
 **Approved**: 2026-12-25 - Approved by proxy under Renato's standing authorization of 2026-12-20: "APPROVED WITH CHANGES" (the changes are in 1, 4, 7 and the user guide)
+**Fix pass:** done - all four findings of `review.md`: a refused photo never goes, also when the text is kept, and frees its place; a photo shared by different products names none; the notice for a photo not sent reads negations and more ways to say it
 **Break the plan:** round 1 - critical: 1, high: 4 - three places built a send from a row, and the paths of a planned or retried message would have sent the caption as text: one builder (5); deleting the files at the end of the turn could delete one already sent: a record that the transaction takes back (6); rows of the same instant had no order: 1 ms apart (4); a photo that failed to send was read by the agent as sent, and an install without storage would promise photos: both are told (3, 7);
 an answer with photos and no text failed the turn: it gets a short text (4); medium: a group's count per photo (4), a photo promised and not sent (7), one time limit for all the photos (3), the correction could not take a photo back (7)
 
@@ -75,6 +76,7 @@ Data: rows of `messages` with `kind = 'image'` and `payload.media`, as an attend
 1. `send_product_photo` SHALL be in a turn exactly WHEN `search_products` is. Its description SHALL tell the agent to use it when the customer wants to see a product or asks for a photo, with the address the search gave; the description of `search_products` SHALL no longer tell it to write the photo's address, except when sending failed, and SHALL say that a photo was sent only WHEN the tool succeeded. A photo already in the conversation is not sent again unless the customer asks.
 2. The tool SHALL accept only the `imageUrl` of a product for sale in this turn's reading of the store. Another address → an error that says to search first; the store not answering → the search's error. At most 3 photos an answer; the 4th → an error. The same photo twice in an answer → "already going", and it goes once.
    - two variants with the same photo: the caption is the first one's name without the variant
+   - different products with the same photo: a neutral caption that names none
 3. The tool SHALL download the photo (at most 10 MB, no redirect, no private address, no credential), make it a JPEG of at most 1600 px on a side, with white where it was transparent, and store it, all the photos of an answer in at most 10 s together. IF any of it fails THEN it SHALL answer an error that says the photo did not go and that its address may be written, and the turn goes on. An install without object storage fails the same way. The log gets the workspace's id and a code, never the address.
 4. The photos SHALL go before the answer's texts, each with the product's name and variant as caption, in the order they were asked. They do not count toward the flow's "Maximum messages"; WHEN that limit cut the answer whole, or the correction gave up and a person was called (`handed_off`), they do not go. In a group each counts in the messages an hour, and with no place left beside the answer's the tool answers an error. An answer with photos and no text gets a short fixed text.
 5. WITH "Simulate an attendant" or the opening wait, photos SHALL be planned as the texts are: the first one waits the reply's time, and cancelling, expiring or re-evaluating the turn takes them along. A retried job SHALL send each photo once.
@@ -82,7 +84,7 @@ Data: rows of `messages` with `kind = 'image'` and `payload.media`, as an attend
 
 ### S2: what the agent and the team see (P1)
 
-7. The check of the answer (AD-137) SHALL see the call and its result; the correction may still send a photo, and WHEN the reader says that a photo is of another product, those chosen before do not go. A later turn SHALL read the photo as an image marker with its caption, or as one that did not reach the customer WHEN its send failed. An answer that speaks of a photo it did not send gets the notice of AD-071.
+7. The check of the answer (AD-137) SHALL see the call and its result; the correction may still send a photo, and WHEN the reader says that a photo is of another product, those chosen before do not go and free their places; IF the text still shows a photo and none goes THEN a person is called (`handed_off`). A later turn SHALL read the photo as an image marker with its caption, or as one that did not reach the customer WHEN its send failed. An answer that speaks of a photo it did not send gets the notice of AD-071.
 8. The conversation SHALL show the photo as any sent photo, from the bot; the history names the tool, in both languages.
 9. Both "Test" chats SHALL say that the photo would be sent and show it, without downloading or storing it.
 
@@ -107,6 +109,7 @@ Data: rows of `messages` with `kind = 'image'` and `payload.media`, as an attend
 | Migration         | no       |                                                                                           |
 | Docs, decisions   | yes      | user guide, architecture, store contract, AGENTS.md files, AD-150                         |
 
+**Visual review:** sent, both testers and the list of tools at 1280x800 and 390x844
 **Side effects check:** copy, screen, WhatsApp behavior, logs, docs, decisions - none missing.
 **Docs check:** `docs/user-guide.md`, `docs/architecture.md`, `docs/store-contract.md`, `docs/self-hosting.md`, `docs/decisions.md`, the `AGENTS.md` of `packages/bot-engine`, `packages/ai`, `packages/store` and `apps/worker` - all changed; README still true.
 

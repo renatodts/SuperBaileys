@@ -75,7 +75,7 @@ export const server: Record<keyof typeof en, string> = {
   wouldMoveDeal: 'moveria o negócio {deal} para a etapa {stage}{pipeline}',
   wouldSuggestTag: 'sugeriria à equipe a etiqueta {tag}',
   wouldWriteNote: 'escreveria a nota interna "{text}"',
-  wouldSendPhoto: 'nada foi enviado (numa conversa real, enviaria a foto de {product})',
+  wouldSendPhoto: 'nada foi enviado. Numa conversa real, enviaria a foto de {product}',
   agentsOnly:
     'Escrevi os agentes de IA, mas não consegui montar o fluxo que junta eles. Peça o fluxo de novo.',
   noProposal:

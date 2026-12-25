@@ -55,6 +55,7 @@ export function turnPhotos(
   };
   return {
     prepare: async ({ url, caption }: { url: string; caption: string }): Promise<boolean> => {
+      if (ready.has(url)) return true;
       if (left <= 0) return false;
       const started = Date.now();
       const code = await make(url, caption, left).catch(() => 'not_stored');

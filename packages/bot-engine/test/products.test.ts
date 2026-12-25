@@ -163,13 +163,16 @@ describe('send_product_photo (130-send-product-photo criteria 1, 3, 4)', () => {
     ...[1, 2, 3, 4].map((n) => product(`Vela ${n}`, '100 g', { imageUrl: at(n) })),
     product('Camiseta', 'M', { imageUrl: at(5) }),
     product('Camiseta', 'G', { imageUrl: at(5), status: 'sold_out' }),
+    // one picture for two products is of neither
+    product('Aro', '', { imageUrl: at(7) }),
+    product('Base', '', { imageUrl: at(7) }),
     product('Boné', '', { imageUrl: at(6), status: 'off' }),
   ];
   const look = async () => ({ ok: true as const, products: list, currency: 'BRL' as const });
 
   it('sends only what the store sells, each once, up to the limit', async () => {
     const made: string[] = [];
-    const send = productPhotos({
+    const { send, drop } = productPhotos({
       look,
       prepare: async (p) => {
         made.push(p.caption);
@@ -183,13 +186,21 @@ describe('send_product_photo (130-send-product-photo criteria 1, 3, 4)', () => {
     expect((await send({ photo: at(4) })).content).toBe(ERR_PHOTO_FAILED);
     for (const n of [1, 1, 2]) expect((await send({ photo: at(n) })).ok).toBe(true);
     expect((await send({ photo: at(3) })).content).toBe(ERR_PHOTO_LIMIT);
-    expect(made).toEqual(['Camiseta', 'Vela 4 (100 g)', 'Vela 1 (100 g)', 'Vela 2 (100 g)']);
+    drop();
+    expect((await send({ photo: at(7) })).ok).toBe(true);
+    expect(made).toEqual([
+      'Camiseta',
+      'Vela 4 (100 g)',
+      'Vela 1 (100 g)',
+      'Vela 2 (100 g)',
+      'Foto do produto',
+    ]);
   });
 
   it('a full group takes none, and "Test" says which would go', async () => {
-    const full = productPhotos({ look, max: 0, prepare: async () => true });
+    const full = productPhotos({ look, max: 0, prepare: async () => true }).send;
     expect((await full({ photo: at(1) })).content).toBe(ERR_PHOTO_LIMIT);
-    expect(await productPhotos({ look })({ photo: at(1) })).toMatchObject({
+    expect(await productPhotos({ look }).send({ photo: at(1) })).toMatchObject({
       ok: true,
       simulated: true,
       args: { product: 'Vela 1 (100 g)', photo: at(1) },
