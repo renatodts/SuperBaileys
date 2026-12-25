@@ -115,8 +115,8 @@ export interface ModelList {
   models: string[];
   /** The ones it says accept images; null when it does not say (76-ai-vision criterion 11). */
   images: string[] | null;
-  /** The ones it says make embeddings; many providers do not say, so none here proves nothing (AD-152). */
-  embeddings: string[];
+  /** The ones it says make embeddings, empty where it never says; null when it was asked and did not answer (AD-152). */
+  embeddings: string[] | null;
 }
 
 export interface AiClient {
@@ -286,8 +286,8 @@ export function createAiClient(opts: AiClientOptions): AiClient {
     return { text };
   }
 
-  /** A route that only some servers have and that says more of their models; [] when it does not answer. */
-  async function saidIn(conn: Connection, path: string): Promise<unknown[]> {
+  /** A route that only some servers have and that says more of their models: [] without it, null when it does not answer. */
+  async function saidIn(conn: Connection, path: string): Promise<unknown[] | null> {
     try {
       const json = await call(
         conn,
@@ -298,14 +298,15 @@ export function createAiClient(opts: AiClientOptions): AiClient {
       const data = (json as { data?: unknown } | null)?.data;
       return Array.isArray(data) ? data : [];
     } catch (err) {
-      if (err instanceof AiError) return [];
+      if (err instanceof AiError) return err.status === 404 || err.status === 405 ? [] : null;
       throw err;
     }
   }
 
   /** LiteLLM says what each model is for and accepts in a route of its own. */
   async function litellmSays(conn: Connection): Promise<Omit<ModelList, 'models'>> {
-    const data = (await saidIn(conn, '/model/info')) as LitellmModel[];
+    const data = (await saidIn(conn, '/model/info')) as LitellmModel[] | null;
+    if (!data) return { images: null, embeddings: null };
     return {
       images: imageModels(
         data.map((m) => {
@@ -360,9 +361,9 @@ export function createAiClient(opts: AiClientOptions): AiClient {
       const said = imageModels(data.map((m) => ({ name: m?.id, sees: entrySeesImages(m) })));
       if (conn.preset === 'openrouter') {
         // it leaves them out of `/models`
-        const rows = (await saidIn(conn, '/embeddings/models')) as { id?: unknown }[];
-        const embeddings = namesOf(rows.map((m) => m?.id));
-        return { models: sorted([...ids, ...embeddings]), images: said, embeddings };
+        const rows = (await saidIn(conn, '/embeddings/models')) as { id?: unknown }[] | null;
+        const embeddings = rows && namesOf(rows.map((m) => m?.id));
+        return { models: sorted([...ids, ...(embeddings ?? [])]), images: said, embeddings };
       }
       const asks = conn.preset === 'litellm' || conn.preset === 'custom';
       const more = asks ? await litellmSays(conn) : { images: null, embeddings: [] };

@@ -65,7 +65,7 @@ export const knowledge: Record<keyof typeof en, string> = {
   noConnectionOffersIt:
     'Nenhuma das suas conexões oferece esta busca. Adicione uma de outro provedor.',
   noModelForTheSearch:
-    'Não achamos nesta conexão um modelo para esta busca. Escolha outra conexão.',
+    'Não achamos nesta conexão um modelo para a busca na base de conhecimento. Escolha outra conexão ou digite o nome do modelo.',
   suggestedModel: 'Modelo sugerido para esta conexão.',
   checkTheKeyThere: 'Confira a chave de API em Conexões.',
   checkTheKey: 'Conferir a chave de API',

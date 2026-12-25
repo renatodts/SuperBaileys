@@ -9,7 +9,7 @@ import {
   searchErrorText,
   searchState,
 } from '../../lib/knowledge-search';
-import { embeddingModels } from '../../lib/models';
+import { hasNone } from '../../lib/models';
 import { aiConnectionsHref } from '../../lib/settings';
 import { ConnectionOptions } from '../connection-options';
 import { useT } from '../i18n';
@@ -126,11 +126,7 @@ export function KnowledgeSearch({ workspaceId }: { workspaceId: string }) {
   const saved =
     draft.connectionId === (setting.connectionId ?? '') && draft.model === setting.model;
   // said before saving: a connection that only chats has nothing to pick (a saved choice was tried already)
-  const noModel =
-    !saved &&
-    !list.loading &&
-    list.failed === null &&
-    embeddingModels(list.models, list.embeddings).length === 0;
+  const noModel = !saved && !list.loading && list.failed === null && hasNone(list, 'embedding');
   return (
     <section className={BOX} aria-label={label}>
       <p className="muted">{tr('knowledge.searchHelp')}</p>

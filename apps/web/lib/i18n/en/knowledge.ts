@@ -62,7 +62,7 @@ export const knowledge = {
   noConnectionOffersIt:
     'None of your connections offers this search. Add one from another provider.',
   noModelForTheSearch:
-    'We found no model for this search in this connection. Choose another connection.',
+    'We found no model for knowledge base search in this connection. Choose another connection or type the model name.',
   suggestedModel: 'Suggested model for this connection.',
   checkTheKeyThere: 'Check the API key in Connections.',
   checkTheKey: 'Check the API key',

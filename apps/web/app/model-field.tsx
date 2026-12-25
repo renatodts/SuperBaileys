@@ -4,7 +4,7 @@ import { ComboBox } from '@superbaileys/ui';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { aiErrorText } from '../lib/ai';
 import { ApiError, api } from '../lib/client';
-import { type ModelUse, modelGroups, offTheList, sameModel } from '../lib/models';
+import { type ModelUse, modelGroups, modelsFor, offTheList, sameModel } from '../lib/models';
 import { useT } from './i18n';
 import { Hint } from './ui';
 
@@ -13,7 +13,7 @@ interface Answer {
   path: string;
   models: string[];
   images: string[] | null;
-  embeddings: string[];
+  embeddings: string[] | null;
   /** The code of the refusal; null when the list came. */
   failed: string | null;
 }
@@ -22,8 +22,8 @@ export interface ModelList {
   models: string[];
   /** The ones the provider says accept images; null when it does not say, or is not known yet. */
   images: string[] | null;
-  /** The ones the provider says make embeddings. */
-  embeddings: string[];
+  /** The ones the provider says make embeddings; null when it was asked and did not answer. */
+  embeddings: string[] | null;
   loading: boolean;
   failed: string | null;
   /** Asks again after a failure. */
@@ -45,7 +45,7 @@ export function useModels(connectionId: string | null, platform = false): ModelL
       if (!gone) setAnswer({ path, models: [], images: null, embeddings: [], failed: null, ...a });
     };
     api<
-      | { ok: true; models: string[]; images: string[] | null; embeddings: string[] }
+      | { ok: true; models: string[]; images: string[] | null; embeddings: string[] | null }
       | { ok: false; code: string }
     >(path).then(
       (r) =>
@@ -68,7 +68,7 @@ export function useModels(connectionId: string | null, platform = false): ModelL
   return {
     models: now?.models ?? [],
     images: now?.images ?? null,
-    embeddings: now?.embeddings ?? [],
+    embeddings: now ? now.embeddings : [],
     loading: path !== null && !now,
     failed: now?.failed ?? null,
     retry,
@@ -100,7 +100,7 @@ export function ModelField({
   placeholder?: string;
   /** Shown when nothing is wrong. */
   help?: string;
-  /** Said in the open list, and in place of `help`, when the connection has no model of this use. */
+  /** Said in place of `help`, and of an empty list, when the connection has no model of this use. */
   none?: string | undefined;
   wide?: boolean;
   disabled?: boolean;
@@ -120,9 +120,14 @@ export function ModelField({
     return () => clearTimeout(timer);
   }, [open]);
 
+  // the provider answered, but not the question of which models make embeddings
+  const unsaid =
+    use === 'embedding' && list.embeddings === null && modelsFor(list, use).length === 0;
   const failure =
     list.failed === null
-      ? null
+      ? unsaid
+        ? tr('ai.couldntListThisConnectionsModels')
+        : null
       : list.failed === 'models_rate_limited'
         ? aiErrorText(tr, list.failed)
         : tr('ai.couldntListThisConnectionsModels');
@@ -146,17 +151,19 @@ export function ModelField({
           id={id}
           value={value}
           onChange={onChange}
-          groups={modelGroups(tr, list.models, use, list.embeddings)}
+          groups={modelGroups(tr, list, use)}
           same={sameModel}
           listLabel={tr('ai.showModels')}
-          empty={(typed) => failure ?? none ?? tr(typed ? 'ai.noModelFound' : 'ai.noModelsToShow')}
+          empty={(typed) =>
+            failure ?? (none ? null : tr(typed ? 'ai.noModelFound' : 'ai.noModelsToShow'))
+          }
           loading={list.loading}
           onOpenChange={(on) => {
             setOpen(on);
-            if (on && list.failed) list.retry();
+            if (on && (list.failed || unsaid)) list.retry();
           }}
           maxLength={200}
-          placeholder={placeholder}
+          placeholder={none ? undefined : placeholder}
           disabled={disabled}
           describedBy={text ? `${id}-help` : undefined}
         />

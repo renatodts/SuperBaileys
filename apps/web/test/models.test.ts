@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seesImages } from '../lib/ai';
-import { LIST_CUT, modelGroups, modelUse, offTheList } from '../lib/models';
+import { hasNone, LIST_CUT, modelGroups, modelUse, offTheList } from '../lib/models';
 import { en as tr } from './tr';
 
 // 133-model-picker criteria 5, 8, 12.
@@ -19,13 +19,13 @@ describe('the models a field offers', () => {
     );
     of('audio', '@cf/openai/whisper-large-v3-turbo', 'gpt-4o-transcribe', 'voxtral-mini-latest');
     of('audio', '@cf/deepgram/nova-3');
-    of('embedding', '@cf/baai/bge-m3', 'text-embedding-3-small', 'mistral-embed');
+    of('embedding', '@cf/baai/bge-m3', 'text-embedding-3-small', 'paraphrase-multilingual');
     of(null, '@cf/baai/bge-reranker-base', 'gpt-4o-mini-tts', 'dall-e-3', 'llama-guard-4');
   });
 
   it('puts the ones of the field first and hides none', () => {
     const models = ['bge-m3', 'gpt-4o', 'whisper-1'];
-    expect(modelGroups(tr, models, 'audio').map((g) => g.options)).toEqual([
+    expect(modelGroups(tr, { models, embeddings: [] }, 'audio').map((g) => g.options)).toEqual([
       ['whisper-1'],
       ['bge-m3', 'gpt-4o'],
     ]);
@@ -33,11 +33,18 @@ describe('the models a field offers', () => {
 
   it('offers the knowledge base search only what makes embeddings, by what the provider says or by the name', () => {
     const offered = (models: string[], said: string[]) =>
-      modelGroups(tr, models, 'embedding', said).map((g) => g.options);
+      modelGroups(tr, { models, embeddings: said }, 'embedding').map((g) => g.options);
     expect(offered(['bge-m3', 'gpt-4o', 'whisper-1', 'busca'], ['busca'])).toEqual([
       ['bge-m3', 'busca'],
     ]);
     expect(offered(['chatgpt/gpt-6-luna'], [])).toEqual([[]]);
+    // and never as one that chats
+    const list = { models: ['gpt-4o', 'busca'], embeddings: ['busca'] };
+    expect(modelGroups(tr, list, 'chat').map((g) => g.options)).toEqual([['gpt-4o'], ['busca']]);
+    expect(offTheList('gpt-4o', list, 'embedding')).toBe(true);
+    // none is said only when the provider answered
+    expect(hasNone({ models: ['gpt-4o'], embeddings: [] }, 'embedding')).toBe(true);
+    expect(hasNone({ models: ['gpt-4o'], embeddings: null }, 'embedding')).toBe(false);
   });
 
   it('says a model is off the list only when that means something', () => {

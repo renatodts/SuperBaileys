@@ -249,7 +249,8 @@ describe('client against a fake provider', () => {
         expect(await ai().describeModels(conn())).toEqual({
           models: ['a-model', 'b-model'],
           images: null,
-          embeddings: [],
+          // without the route nothing is said; a refusal is no answer
+          embeddings: status === 404 ? [] : null,
         });
       }
     } finally {
@@ -276,7 +277,11 @@ describe('client against a fake provider', () => {
         embeddings: ['baai/bge-m3'],
       });
       p.on('/embeddings/models', { status: 500, json: {} });
-      expect((await said('openrouter')).models).toEqual(['a-model', 'b-model']);
+      expect(await said('openrouter')).toEqual({
+        models: ['a-model', 'b-model'],
+        images: null,
+        embeddings: null,
+      });
     } finally {
       p.reset('/model/info');
       p.reset('/embeddings/models');
