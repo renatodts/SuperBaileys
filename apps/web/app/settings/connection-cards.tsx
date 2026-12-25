@@ -9,6 +9,7 @@ import {
   inUseText,
   keyProblem,
   providerLine,
+  type SharedConnection,
 } from '../../lib/ai';
 import { ApiError, api } from '../../lib/client';
 import { useT } from '../i18n';
@@ -22,9 +23,11 @@ import { Icon } from '../visual';
 export function ConnectionCard({
   connection: c,
   provider,
+  own,
   active,
-  workspaces,
-  several,
+  full = false,
+  workspaces = [],
+  several = false,
   busy,
   onTest,
   onEdit,
@@ -34,16 +37,20 @@ export function ConnectionCard({
 }: {
   connection: Connection;
   provider: string;
+  /** A workspace added it: it is always on, and of nobody else. */
+  own?: { note: string | undefined };
   active: boolean;
-  workspaces: ConnectionWorkspace[];
-  several: boolean;
+  /** The month's limit was reached, so it answers nobody until the next one. */
+  full?: boolean;
+  workspaces?: ConnectionWorkspace[];
+  several?: boolean;
   busy: boolean;
   onTest: () => void;
   onEdit: () => void;
   /** Opens the dialog of the workspaces (Workspaces mode). */
-  onChoose: () => void;
+  onChoose?: () => void;
   /** Personal, while its workspace is active. */
-  onActivate: ((on: boolean) => void) | undefined;
+  onActivate?: ((on: boolean) => void) | undefined;
   onDelete: () => Promise<void>;
 }) {
   const tr = useT();
@@ -72,14 +79,17 @@ export function ConnectionCard({
         title={
           <>
             {c.name} {problem && <span className="badge warn">{problem}</span>}
+            {full && <LimitBadge />}
           </>
         }
         description={
           active ? (
             // nobody to use it while the one workspace of Personal is archived
-            several || onActivate ? (
+            several || onActivate || own ? (
               // most are named after their provider: said once
-              `${c.name === provider ? '' : `${provider} · `}${connectionUse(tr, c)}`
+              [c.name !== provider && provider, connectionUse(tr, c), own?.note]
+                .filter(Boolean)
+                .join(' · ')
             ) : (
               provider
             )
@@ -147,6 +157,43 @@ export function ConnectionCard({
           </CardFoot>
         )}
       </Card>
+    </li>
+  );
+}
+
+const LimitBadge = () => {
+  const tr = useT();
+  return <span className="badge warn">{tr('connections.monthlyLimitReached')}</span>;
+};
+
+/** A connection of the platform that a workspace may use: seen, never changed, by the workspace. */
+export function SharedConnectionCard({
+  connection: c,
+  provider,
+  full,
+}: {
+  connection: SharedConnection;
+  provider: string;
+  full: boolean;
+}) {
+  const tr = useT();
+  return (
+    <li>
+      <Card
+        label={c.name}
+        icon={<Icon name="spark" />}
+        title={
+          <>
+            {c.name} {full && <LimitBadge />}
+          </>
+        }
+        description={
+          <>
+            <span>{`${c.name === provider ? '' : `${provider} · `}${connectionUse(tr, c)}`}</span>
+            {full && <span>{tr('connections.platformCanRaiseIt')}</span>}
+          </>
+        }
+      />
     </li>
   );
 }

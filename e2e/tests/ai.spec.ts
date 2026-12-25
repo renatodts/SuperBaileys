@@ -5,6 +5,7 @@ import {
   E2E_MANAGER_EMAIL,
   E2E_PASSWORD,
   E2E_SUPER_EMAIL,
+  moreOption,
   seeded,
   toastSaying,
 } from '../fixtures.js';
@@ -101,7 +102,7 @@ test('the super-admin adds a connection, lets a workspace use it, and an AI agen
   await login(page, E2E_SUPER_EMAIL);
   // where the connections were before (118-workspaces-only)
   await page.goto('/bots/connections');
-  await expect(page).toHaveURL(/\/settings\/platform\?tab=connections$/);
+  await expect(page).toHaveURL(/\/settings\/ai\?tab=connections&workspace=default$/);
 
   await page.getByRole('button', { name: 'Nova conexão' }).click();
   const form = page.getByRole('form', { name: /^(Nova|Editar) conexão$/ });
@@ -111,7 +112,8 @@ test('the super-admin adds a connection, lets a workspace use it, and an AI agen
   await form.getByLabel('Endereço base').fill(base);
   await form.getByLabel('Chave da API').fill(KEY);
   await form.getByRole('button', { name: 'Salvar', exact: true }).click();
-  await expect(toastSaying(page, 'Conexão adicionada.')).toBeVisible();
+  // the key is tried right away (131 criterion 17)
+  await expect(toastSaying(page, `Fake ${tag}: conectada, 2 modelos disponíveis.`)).toBeVisible();
 
   // who may use it comes right after (criteria 6, 7)
   const share = page.getByRole('dialog', { name: `Workspaces que podem usar Fake ${tag}` });
@@ -179,10 +181,11 @@ test('the super-admin adds a connection, lets a workspace use it, and an AI agen
   await openTab('Ferramentas');
   await expect(warning).toContainText('Peça a quem administra a plataforma para marcar.');
   await login(page, E2E_SUPER_EMAIL);
-  await page.goto('/settings/platform?tab=connections');
+  await page.goto('/settings/ai?tab=connections&workspace=default');
   await expect(row).toContainText('Usada por 1 agente');
   await row.getByRole('button', { name: 'Editar' }).click();
   await expect(form).toContainText('que termina em 1234');
+  await form.getByText('Mais opções').click();
   await form.getByLabel('Modelos que aceitam imagens').fill('modelo-a,');
   await expect(form.getByRole('button', { name: 'Remover modelo-a' })).toBeVisible();
   await noSideScroll(page);
@@ -231,8 +234,61 @@ test('the super-admin adds a connection, lets a workspace use it, and an AI agen
 
   // the usage table counts the test call (criterion 28)
   await login(page, E2E_SUPER_EMAIL);
-  await page.goto('/settings/platform?tab=connections');
+  await page.goto('/settings/ai?tab=connections&workspace=default');
   const usage = page.getByRole('region', { name: 'Uso' });
   await expect(usage.locator('tr', { hasText: `Fake ${tag}` })).toContainText('de 2.000.000');
   await noSideScroll(page);
+});
+
+test('an admin adds a connection of their workspace, tried at once and used by its agents (131)', async ({
+  page,
+}, info) => {
+  const name = `Própria ${info.project.name}`;
+  await login(page, E2E_MANAGER_EMAIL);
+  // no real provider is called from here: its answer comes from the test
+  const calls: string[] = [];
+  await page.route('**/api/workspaces/*/ai-connections/*/test', (route) => {
+    calls.push(route.request().url());
+    return route.fulfill({
+      json:
+        calls.length === 1 ? { ok: false, code: 'ai_auth' } : { ok: true, via: 'models', count: 3 },
+    });
+  });
+  await page.goto('/settings/ai');
+  await page.getByLabel('Workspace').selectOption({ label: 'Riviera' });
+  await page.getByRole('button', { name: 'Nova conexão' }).click();
+  const form = page.getByRole('form', { name: /^(Nova|Editar) conexão$/ });
+  const provider = form.getByRole('combobox', { name: 'Provedor' });
+
+  // a server of one's own needs a public address (criteria 4, 16)
+  await provider.selectOption('litellm');
+  const address = form.getByLabel('Endereço base');
+  await expect(address).toHaveValue('');
+  await address.fill('http://litellm:4000/v1');
+  await form.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(form.getByRole('alert')).toContainText('Use um endereço público');
+
+  // a known provider asks only for its key, and a wrong one is said at once (criterion 17)
+  await provider.selectOption('openai');
+  await expect(address).toBeHidden();
+  await form.getByLabel('Nome').fill(name);
+  await form.getByLabel('Chave da API').fill(KEY);
+  await noSideScroll(page);
+  await form.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(toastSaying(page, `${name}: A chave foi recusada pelo provedor.`)).toBeVisible();
+  const card = page.getByRole('region', { name, exact: true });
+  await expect(card).toContainText('OpenAI · Ainda sem uso');
+  await card.getByRole('button', { name: 'Testar' }).click();
+  await expect(toastSaying(page, `${name}: conectada, 3 modelos disponíveis.`)).toBeVisible();
+  await noSideScroll(page);
+
+  // it is offered at once, apart from the platform's (criteria 1, 13)
+  await page.getByRole('button', { name: 'Transcrição de áudio', exact: true }).click();
+  const choice = page.getByLabel('Conexão', { exact: true });
+  await expect(choice.locator('option', { hasText: name })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Conexões', exact: true }).click();
+  await moreOption(card, 'Excluir');
+  await page.getByRole('dialog', { name: 'Excluir', exact: true }).locator('button.danger').click();
+  await expect(toastSaying(page, 'Conexão excluída.')).toBeVisible();
+  await expect(card).toHaveCount(0);
 });

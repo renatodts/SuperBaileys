@@ -40,15 +40,17 @@ export const ai = {
   aConnectionWithThisNameAlready: 'A connection with this name already exists.',
   anAgentWithThisNameAlready: 'An agent with this name already exists.',
   theModelDidntAnswerWithText: "(the model didn't answer with text)",
-  askForAnAiConnection:
-    'This workspace has no AI connection yet. Ask whoever runs the platform for one.',
-  limitOf100Connections: 'Limit of 100 connections.',
+  noAiConnectionYet:
+    'This workspace has no AI connection yet. Add one in Settings › AI connections.',
+  limitOfMaxConnections: 'Limit of {max} connections reached.',
+  useAPublicHttpsAddress:
+    'Use a public address that starts with https. Internal network addresses are not accepted.',
   limitOf50AiAgentsPer: 'Limit of 50 AI agents per workspace.',
   tooManyTestsInARow: 'Too many tests in a row. Wait a minute.',
   tooManyModelRequestsWaitA: 'Too many model requests. Wait a minute.',
   waitForThePreviousTestTo: 'Wait for the previous test to finish.',
   thisWorkspaceHasReachedTheMonthly:
-    'This workspace has reached the monthly token limit of this connection. Ask whoever runs the platform to raise it.',
+    'This workspace has reached the monthly token limit of this connection. See it in Settings › AI connections.',
   theTestConversationIsOverThe:
     'The test conversation is over the limit (30 messages of up to 4,000 characters).',
   notFound: 'Not found.',
@@ -143,9 +145,9 @@ export const ai = {
   readImages: 'Read images',
   thePhotosCustomersSendGoTo:
     "The photos customers send go to this connection's AI provider and use more of the monthly token limit.",
-  thisModelIsntMarkedMaster:
+  thisModelIsntMarked:
     "The chosen model isn't marked as accepting images, so the agent answers without seeing the photos. <a>Mark it in AI connections</a>",
-  thisModelIsntMarkedAdmin:
+  thisModelIsntMarkedShared:
     "The chosen model isn't marked as accepting images, so the agent answers without seeing the photos. Ask whoever runs the platform to mark it.",
   dealData: 'Deal data',
   searchDealData: 'Search',

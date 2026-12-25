@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { addConnection, E2E_EMAIL, E2E_PASSWORD, seeded, toastSaying } from '../fixtures.js';
 
 // 27-audio-transcription in the browser (criterion 27): a workspace admin turns transcription on in
-// Bots › Transcription, and the audio bubbles show the transcript, a failure and "Transcribe". No
+// Settings › AI connections, and the audio bubbles show the transcript, a failure and "Transcribe". No
 // worker runs here, so a requested transcript stays "Transcribing…". Runs at 1280x800 and at
 // 390x844 against the same seed, so the second run finds the first run's setting and request.
 
@@ -35,14 +35,9 @@ test('an admin turns transcription on and the audio bubbles show it (criteria 5,
   });
 
   await login(page, E2E_EMAIL);
-  await page.goto('/bots');
-  const tabs = page.getByRole('navigation', { name: 'Bots' });
-  await tabs.getByRole('link', { name: 'Integrações' }).click();
-  await page
-    .getByRole('navigation', { name: 'Integrações' })
-    .getByRole('link', { name: 'Transcrição' })
-    .click();
-  await expect(page).toHaveURL(/\/bots\/transcription$/);
+  // where it was before (131 criterion 11)
+  await page.goto('/bots/transcription');
+  await expect(page).toHaveURL(/\/settings\/ai\?tab=transcription/);
   await page.getByLabel('Workspace').selectOption({ label: 'Riviera' });
   const box = page.getByRole('region', { name: 'Transcrição de áudio' });
   await expect(box).toContainText('enviados ao provedor da conexão escolhida');

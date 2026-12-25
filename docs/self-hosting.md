@@ -187,8 +187,8 @@ For managed deployments, see [Coolify](#continuous-deployment-coolify) and [cust
 
 | Role            | Scope                                                                                                                                                                                        |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Super-admin     | Runs the installation: creates, limits and archives workspaces, adds AI connections and makes password links. Sees no conversation of a workspace without joining it, which its log records. |
-| Workspace admin | Manages the assigned workspace: its people and other admins, its brand and domain, WhatsApp numbers and bots.                                                                                |
+| Super-admin     | Runs the installation: creates, limits and archives workspaces, shares AI connections and makes password links. Sees no conversation of a workspace without joining it, which its log records. |
+| Workspace admin | Manages the assigned workspace: its people and other admins, its brand and domain, WhatsApp numbers, AI connections and bots.                                                                                |
 | Agent           | Handles conversations for the workspaces they belong to.                                                                                                                                     |
 
 Use **Settings → People → Invitations** for invitations and **Settings → Workspace → Audit** for the history of account and

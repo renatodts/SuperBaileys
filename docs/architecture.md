@@ -288,6 +288,7 @@ erDiagram
   bot_agents ||--o{ bot_webhooks : "started by"
   bot_webhooks ||--o{ bot_webhook_calls : receives
   workspaces ||--o{ bot_builder_applies : "applied by the builder"
+  workspaces |o--o{ ai_connections : "has its own"
   workspaces ||--o{ workspace_ai_connections : "may use"
   ai_connections ||--o{ workspace_ai_connections : "allowed to"
   ai_connections ||--o{ ai_agents : serves
@@ -308,7 +309,7 @@ erDiagram
   workspaces ||--o{ invitations : sends
 ```
 
-- Instance: `instance_settings` (the operation mode, AD-111, and the currency, AD-121; read only to the runtime role), `users` (with what of the welcome each one ended, AD-117), `user_sessions`, `password_resets`, `ai_settings`, `ai_global_skills`, `ai_global_mcp_servers` (read only to the runtime role), `ai_connections` (written by the super-admin; `workspace_ai_connections` says which workspaces may use each).
+- Instance: `instance_settings` (the operation mode, AD-111, and the currency, AD-121; read only to the runtime role), `users` (with what of the welcome each one ended, AD-117), `user_sessions`, `password_resets`, `ai_settings`, `ai_global_skills`, `ai_global_mcp_servers` (read only to the runtime role), `ai_connections` (the platform's, written by the super-admin, and the ones of a workspace, with `workspace_id`, written by its admins under RLS, AD-151; `workspace_ai_connections` says which workspaces may use each).
 - Access: `workspaces`, `workspace_members`, `invitations`; `audit_log` has rows of a workspace and of the platform.
 - `bot_agents.flow` holds the flow JSON the engine runs; `bot_agents.layout` holds only where the canvas draws each block (AD-063).
 - `bot_builder_applies` keeps what each builder apply created and the content it replaced, for the undo (AD-065). A builder turn runs in the api process, not in a queue; its state and the steps the panel shows live in Redis under `builder:turn:<id>`. A turn may make several model calls at once: writers of a big request, then the reader that checks the proposal (AD-130).

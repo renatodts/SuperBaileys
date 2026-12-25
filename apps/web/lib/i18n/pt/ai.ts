@@ -43,15 +43,17 @@ export const ai: Record<keyof typeof en, string> = {
   aConnectionWithThisNameAlready: 'Já existe uma conexão com esse nome.',
   anAgentWithThisNameAlready: 'Já existe um agente com esse nome.',
   theModelDidntAnswerWithText: '(o modelo não respondeu com texto)',
-  askForAnAiConnection:
-    'Este workspace ainda não tem conexão de IA. Peça uma a quem administra a plataforma.',
-  limitOf100Connections: 'Limite de 100 conexões.',
+  noAiConnectionYet:
+    'Este workspace ainda não tem conexão de IA. Adicione uma em Configurações › Conexões de IA.',
+  limitOfMaxConnections: 'Limite de {max} conexões atingido.',
+  useAPublicHttpsAddress:
+    'Use um endereço público que comece com https. Endereços de rede interna não são aceitos.',
   limitOf50AiAgentsPer: 'Limite de 50 agentes de IA por workspace.',
   tooManyTestsInARow: 'Muitos testes seguidos. Aguarde um minuto.',
   tooManyModelRequestsWaitA: 'Muitas consultas de modelos. Aguarde um minuto.',
   waitForThePreviousTestTo: 'Aguarde o teste anterior terminar.',
   thisWorkspaceHasReachedTheMonthly:
-    'Este workspace atingiu o limite mensal de tokens desta conexão. Peça a quem administra a plataforma para aumentar.',
+    'Este workspace atingiu o limite mensal de tokens desta conexão. Veja em Configurações › Conexões de IA.',
   theTestConversationIsOverThe:
     'A conversa de teste passou do limite (30 mensagens de até 4.000 caracteres).',
   notFound: 'Não encontrado.',
@@ -146,9 +148,9 @@ export const ai: Record<keyof typeof en, string> = {
   readImages: 'Ler imagens',
   thePhotosCustomersSendGoTo:
     'As fotos que os clientes enviam vão para o provedor de IA desta conexão e gastam mais do limite mensal de tokens.',
-  thisModelIsntMarkedMaster:
+  thisModelIsntMarked:
     'O modelo escolhido não está marcado como capaz de ler imagens, então o agente responde sem ver as fotos. <a>Marcar em Conexões de IA</a>',
-  thisModelIsntMarkedAdmin:
+  thisModelIsntMarkedShared:
     'O modelo escolhido não está marcado como capaz de ler imagens, então o agente responde sem ver as fotos. Peça a quem administra a plataforma para marcar.',
   dealData: 'Dados do negócio',
   searchDealData: 'Buscar',

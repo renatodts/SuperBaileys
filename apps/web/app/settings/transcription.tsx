@@ -2,26 +2,20 @@
 
 import { Bone, Fields, Skeleton, Switch, useToast } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, api } from '../../../lib/client';
-import { AI_CONNECTIONS_HREF } from '../../../lib/settings';
+import type { ConnectionChoice } from '../../lib/ai';
+import { ApiError, api } from '../../lib/client';
+import { aiConnectionsHref } from '../../lib/settings';
 import {
   minutesUsed,
   servesTranscription,
   suggestedModel,
   transcriptionErrorText,
-} from '../../../lib/transcription';
-import type { Me } from '../../../lib/types';
-import { useT } from '../../i18n';
-import { FieldBones } from '../../skeletons';
-import { ErrorLine } from '../../ui';
-import { Icon } from '../../visual';
-import { BotArea, useBotWorkspace } from '../area';
-
-interface Choice {
-  id: string;
-  name: string;
-  preset: string;
-}
+} from '../../lib/transcription';
+import { ConnectionOptions } from '../connection-options';
+import { useT } from '../i18n';
+import { FieldBones } from '../skeletons';
+import { ErrorLine } from '../ui';
+import { Icon } from '../visual';
 
 interface Setting {
   workspaceId: string;
@@ -38,12 +32,10 @@ interface Draft {
   model: string;
 }
 
-/** "Bots › Transcription" (27-audio-transcription criteria 1, 2, 25). */
-export function TranscriptionSettings({ me }: { me: Me }) {
+/** Settings › AI connections › Audio transcription (27-audio-transcription criteria 1, 2, 25). */
+export function TranscriptionSettings({ workspaceId }: { workspaceId: string }) {
   const tr = useT();
-  const workspace = useBotWorkspace(me);
-  const workspaceId = workspace.id;
-  const [connections, setConnections] = useState<Choice[] | null>(null);
+  const [connections, setConnections] = useState<ConnectionChoice[] | null>(null);
   const [setting, setSetting] = useState<Setting | null>(null);
   const [draft, setDraft] = useState<Draft>({ enabled: false, connectionId: '', model: '' });
   const [failed, setFailed] = useState(false);
@@ -52,10 +44,9 @@ export function TranscriptionSettings({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    if (!workspaceId) return;
     try {
       const [list, s] = await Promise.all([
-        api<Choice[]>(`/ai-connections?workspaceId=${workspaceId}`),
+        api<ConnectionChoice[]>(`/ai-connections?workspaceId=${workspaceId}`),
         api<Setting>(`/workspaces/${workspaceId}/transcription`),
       ]);
       setConnections(list);
@@ -106,11 +97,10 @@ export function TranscriptionSettings({ me }: { me: Me }) {
   const none = connections !== null && connections.length === 0;
 
   return (
-    <BotArea me={me} page="transcription" workspace={workspace}>
+    <>
       {failed && <ErrorLine error={tr('transcription.couldntLoadTheTranscriptionSettings')} />}
       {!failed && (!connections || !setting) && (
         <section className="bot-box">
-          <h2>{tr('transcription.audioTranscription')}</h2>
           <Skeleton>
             <Fields>
               <span className="ui-switch wide">
@@ -131,21 +121,15 @@ export function TranscriptionSettings({ me }: { me: Me }) {
       {connections && setting && none && (
         // 48-screen-layout criterion 13: no form without a connection, only the empty state
         <section className="bot-box" aria-label={tr('transcription.audioTranscription')}>
-          <h2>{tr('transcription.audioTranscription')}</h2>
           <p className="empty">
             <Icon name="bot" size={28} />
             <strong>{tr('transcription.noAiConnectionsYet')}</strong>
-            {me.isSuperAdmin ? (
-              <a href={AI_CONNECTIONS_HREF}>{tr('transcription.addConnection')}</a>
-            ) : (
-              <span className="muted">{tr('ai.askForAnAiConnection')}</span>
-            )}
+            <a href={aiConnectionsHref(workspaceId)}>{tr('transcription.addConnection')}</a>
           </p>
         </section>
       )}
       {connections && setting && !none && (
         <section className="bot-box" aria-label={tr('transcription.audioTranscription')}>
-          <h2>{tr('transcription.audioTranscription')}</h2>
           <Fields>
             <Switch
               className="wide"
@@ -187,12 +171,12 @@ export function TranscriptionSettings({ me }: { me: Me }) {
                 }}
               >
                 <option value="">{tr('common.none')}</option>
-                {connections.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                    {servesTranscription(c.preset) ? '' : tr('transcription.doesntTranscribeAudio')}
-                  </option>
-                ))}
+                <ConnectionOptions
+                  of={connections}
+                  after={(c) =>
+                    servesTranscription(c.preset) ? '' : tr('transcription.doesntTranscribeAudio')
+                  }
+                />
               </select>
             </label>
             <label>
@@ -231,6 +215,6 @@ export function TranscriptionSettings({ me }: { me: Me }) {
           </div>
         </section>
       )}
-    </BotArea>
+    </>
   );
 }

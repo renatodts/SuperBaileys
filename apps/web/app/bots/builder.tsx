@@ -55,7 +55,7 @@ import { ApiError, api } from '../../lib/client';
 import { restoreText } from '../../lib/composer';
 import type { Translate } from '../../lib/i18n';
 import { type Dropped, proposalField, proposalLines, proposalText } from '../../lib/proposal';
-import { AI_CONNECTIONS_HREF } from '../../lib/settings';
+import { aiConnectionsHref } from '../../lib/settings';
 import type { Me } from '../../lib/types';
 import { useT } from '../i18n';
 import { ConfirmButton, MoreMenu } from '../ui';
@@ -490,10 +490,8 @@ export function BuilderHost(props: BuilderHostProps) {
           {dirty && <p className="notice">{unsavedText(tr)}</p>}
           {state && !model && (
             <p className="notice">
-              {noModelText(tr, me.isSuperAdmin)}{' '}
-              {me.isSuperAdmin && (
-                <a href={AI_CONNECTIONS_HREF}>{tr('builder.openAiConnections')}</a>
-              )}
+              {noModelText(tr)}{' '}
+              <a href={aiConnectionsHref(workspaceId)}>{tr('builder.openAiConnections')}</a>
             </p>
           )}
         </div>

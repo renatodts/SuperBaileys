@@ -515,7 +515,7 @@ What the features do for each article of the LGPD and the GDPR, and what they do
 Bots are optional. A bot can reply until a person takes ownership of the conversation.
 
 The page has four categories: **Flows**; **AI agents** (the agents, Skills, Knowledge base and Default
-tools); **Integrations** (External tools, Credentials and Transcription);
+tools); **Integrations** (External tools and Credentials);
 and **Reports**. A flow opens on its board, over the whole window; its name, when it steps in and where it
 is used are in the **Settings** tab, and deleting it is in **More options**.
 
@@ -684,7 +684,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   included) with a daily call limit per workspace (default 200, 0 blocks). The admins of a workspace can hide
   a global MCP server or global skill from it on its list, and a default tool in
   Bots › AI agents › Default tools (`/bots/tools`).
-- **Transcription** (`/bots/transcription`) turns a workspace's received and sent voice
+- **Audio transcription** (**Settings › AI connections › Audio transcription**) turns a workspace's received and sent voice
   notes into text under the player, and AI agents read that text instead of an audio placeholder.
   It is off until a workspace admin turns it on and picks one of the AI connections it may use that
   serves transcription (OpenAI, Groq, Mistral AI, Cloudflare Workers AI, LiteLLM or an
@@ -692,7 +692,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   `voxtral-mini-latest` on Mistral AI, or `@cf/openai/whisper-large-v3-turbo` on
   Cloudflare; the worker converts audio to MP3 for Mistral and Cloudflare). Only the selected provider receives the audio. Each connection has a monthly limit of audio minutes per workspace (default
   300; 0 blocks). Synced history is transcribed only when someone presses **Transcribe** on it.
-  To clear the workspace's saved connection, choose **None** in **Bots › Integrations › Transcription**.
+  To clear the workspace's saved connection, choose **None** there.
   The worker reads audios from S3, so it needs the same `S3_*` variables as the gateway; without
   them it still boots and logs a warning, and every transcription fails as not stored.
 - **Read images** (a switch of each AI agent, off by default) lets the agent see the photos customers
@@ -708,12 +708,19 @@ Before enabling a bot on a live number, run step 7 of the [go-live check](self-h
 
 ## AI providers (connections and AI agents)
 
-The super-admin adds the AI providers in **Settings › Platform › AI connections**:
+Each workspace has its own connections in **Settings › AI connections**, which its admins add, change and delete:
 pick a preset (OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, Mistral AI, Cloudflare Workers
-AI, LiteLLM, Ollama or any OpenAI-compatible URL), paste the key and press **Test**. The key is stored encrypted with
+AI, LiteLLM, Ollama or any OpenAI-compatible URL) and paste the key. The connection is tried at once, and again
+whenever you press **Test**. The key is stored encrypted with
 `APP_SECRET` and only its last 4 characters are ever shown again. Each connection has a monthly token
-limit per workspace (default 2,000,000; 0 blocks), and the same page shows this month's use by workspace (in Personal, of your workspace).
-**Choose workspaces** says which workspaces may use a connection; the others do not see it. In the Personal
+limit per workspace (default 2,000,000; 0 blocks), under **More options**, and the page shows this month's use. A connection of a workspace
+is used only there, at the cost of whoever owns its key; a workspace may have up to 20.
+
+The super-admin can also share connections of the platform. They are in the same place, with **Shared connections** picked in
+**Set up**; in Personal, the one list has them all.
+**Choose workspaces** says which workspaces may use one; the others do not see it. The admins of a workspace see the name and the use of what is
+shared with them, never the key, and cannot change it. The super-admin's list does not have the connections that workspaces added; the log of the
+platform says when one was. In the Personal
 mode a new one is active at once, and each is turned on or off with **Activate in this workspace** and, in its
 three-dot menu, **Deactivate in this workspace**. A connection is not taken from a workspace while an AI agent
 or the transcription there uses it. Workspace admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
@@ -739,8 +746,8 @@ not only that a photo came. The photos go to the connection's AI provider and us
 token limit; how much depends on the model.
 
 - The agent's model must accept images. OpenRouter, Mistral AI, Anthropic and LiteLLM say which ones
-  do; for the others, or when they do not say, the super-admin adds the names to **Models that accept images** in
-  the connection. The agent's page warns when the chosen model is not known to accept them.
+  do; for the others, or when they do not say, add the names to **Models that accept images** in
+  the connection, under **More options** (the super-admin does it for a shared one). The agent's page warns when the chosen model is not known to accept them.
 - An answer uses at most the 3 newest photos the customer sent since the bot last answered; after
   that, only the newest one. Photos older than 24 hours, or sent before someone of the team wrote in the
   conversation, are not used. In groups only photos already downloaded count.
@@ -768,9 +775,9 @@ plans (Groq's free tier, Cloudflare's daily allocation) have low rate limits and
 under their own terms; customer voice notes and messages are personal data, so choosing such a
 plan is your call.
 
-Connections may only reach public addresses. To use a LiteLLM or Ollama running in this Compose stack,
+Connections may only reach public addresses. For the super-admin's to use a LiteLLM or Ollama running in this Compose stack,
 list its host name in `AI_PRIVATE_HOSTS` (e.g. `litellm,ollama`); nothing else on the internal
-network is reachable.
+network is reachable. A connection of a workspace never reaches these hosts: a server of its own needs a public `https` address.
 
 <details>
 <summary>Configure the optional LiteLLM proxy</summary>
@@ -781,7 +788,7 @@ network is reachable.
    `LITELLM_CONFIG=./infra/litellm/config.yaml` (without it the example file is used).
 3. `docker compose --profile ai up -d` starts `litellm` (port 4000, internal network only) next to
    the other services; restart the api once so it reads `AI_PRIVATE_HOSTS`.
-4. In **AI connections** add a "LiteLLM" connection (its base URL comes filled in as host `litellm`,
+4. As the super-admin, in **Settings › AI connections › Shared connections**, add a "LiteLLM" connection (its base URL comes filled in as host `litellm`,
    port 4000, path `/v1`, over http) with `LITELLM_MASTER_KEY` as the key, and press **Test**:
    it lists the `model_name`s of your config.
 

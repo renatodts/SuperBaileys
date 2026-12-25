@@ -515,7 +515,7 @@ function NewWorkspace({
   const [connections, setConnections] = useState<{ id: string; name: string }[]>([]);
   const [allowed, setAllowed] = useState<string[]>([]);
   useEffect(() => {
-    // without the list the workspace is made all the same: Platform › AI connections gives them later
+    // without the list the workspace is made all the same: Settings › AI connections gives them later
     api<{ connections: { id: string; name: string }[] }>('/admin/ai/connections').then(
       (r) => setConnections(r.connections),
       () => undefined,

@@ -21,6 +21,7 @@ and the page reader and web search used by the agents' tools.
 ## Rules that bind it
 
 - AD-034 - connections, keys encrypted (HKDF info `ai_connections/v1`), the guard
+- AD-151 - `publicOnly` says whether a connection may reach `AI_PRIVATE_HOSTS`; a workspace's never does
 - AD-036, AD-038 - turns, tools, limits; search key info `ai_settings/v1`
 - AD-052 - MCP: no SDK at runtime; `@modelcontextprotocol/server` is a dev dependency for the contract test only
 - AD-137 - this package depends on `@superbaileys/bot-engine`, never the other way round

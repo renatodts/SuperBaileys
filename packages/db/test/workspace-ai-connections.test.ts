@@ -25,7 +25,6 @@ import {
 } from '../src/ai.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { eraseWorkspace } from '../src/erase-account.js';
-import { setMode } from '../src/mode.js';
 import {
   aiAgents,
   aiConnections,
@@ -290,10 +289,16 @@ describe("a workspace's own AI connections", () => {
   it('are never given to a new workspace, in Personal either (6)', async () => {
     const mine = await add('OpenAI');
     const shared = await share('Da plataforma');
+    // as the database keeps them (AD-111)
+    const mode = (m: string) =>
+      sys((tx) =>
+        tx.execute(sql`insert into instance_settings (id, mode) values (1, ${m})
+          on conflict (id) do update set mode = excluded.mode`),
+      );
     await sys((tx) => tx.update(workspaces).set({ status: 'archived' }));
-    await sys((tx) => setMode(tx, admin, 'personal'));
+    await mode('individual');
     const made = await sys((tx) => createWorkspace(tx, admin, { name: 'Nova' }));
-    await sys((tx) => setMode(tx, admin, 'workspaces'));
+    await mode('agencies');
     await sys((tx) => tx.update(workspaces).set({ status: 'active' }));
     const lines = await sys((tx) =>
       tx

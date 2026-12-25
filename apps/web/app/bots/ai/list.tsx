@@ -4,7 +4,7 @@ import { SkeletonTable } from '@superbaileys/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { type AiAgentItem, aiErrorText, type ConnectionChoice } from '../../../lib/ai';
 import { ApiError, api } from '../../../lib/client';
-import { AI_CONNECTIONS_HREF } from '../../../lib/settings';
+import { aiConnectionsHref } from '../../../lib/settings';
 import type { Me } from '../../../lib/types';
 import { leaving } from '../../form-dialog';
 import { rich, useT } from '../../i18n';
@@ -110,14 +110,12 @@ export function AiAgentList({ me }: { me: Me }) {
       )}
       {noConnection && (
         <p className="notice">
-          {me.isSuperAdmin
-            ? rich(
-                tr,
-                'ai.noAiConnectionsYetAddConnection',
-                {},
-                { a: (c) => <a href={AI_CONNECTIONS_HREF}>{c}</a> },
-              )
-            : tr('ai.askForAnAiConnection')}
+          {rich(
+            tr,
+            'ai.noAiConnectionsYetAddConnection',
+            {},
+            { a: (c) => <a href={aiConnectionsHref(workspaceId)}>{c}</a> },
+          )}
         </p>
       )}
       {failed ? (

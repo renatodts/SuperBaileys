@@ -750,3 +750,36 @@ label.waiting-pick {
     min-height: 44px;
   }
 }
+/* What most people never change in a form of AI connection: a line of text that opens. */
+.connection-more {
+  border-top: 1px solid var(--line);
+}
+.connection-more > summary {
+  display: list-item;
+  min-height: 0;
+  padding: 12px 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  font-weight: 500;
+  text-align: left;
+}
+.connection-more > summary:hover {
+  background: none;
+  color: var(--ink);
+}
+.connection-more[open] > summary {
+  margin-bottom: 4px;
+}
+.ai-inactive.first {
+  margin-top: 0;
+}
+.ai-inactive + .bot-box {
+  margin-top: 0;
+}
+/* the table scrolls sideways: a number is never cut in two lines */
+.bot-box .scroll-x td {
+  overflow-wrap: normal;
+}

@@ -24,14 +24,13 @@ const platform = (me: Parameters<typeof settingsSections>[1]) =>
 
 describe('the Platform category', () => {
   it('has the workspaces where there are several (criterion 9)', () => {
-    const all = ['accounts', 'workspaces', 'connections', 'ai', 'mode', 'currency', 'audit'];
+    const all = ['accounts', 'workspaces', 'ai', 'mode', 'currency', 'audit'];
     expect(platform({ ...admin, mode: 'workspaces' })).toEqual(all);
     expect(platform(admin)).toEqual(all);
   });
   it('has none in Personal, until its one workspace is archived (criterion 10)', () => {
     expect(platform({ ...admin, mode: 'personal' })).toEqual([
       'accounts',
-      'connections',
       'ai',
       'mode',
       'currency',
