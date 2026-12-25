@@ -167,6 +167,11 @@ or PNG, as a photo) on the next press.
 
 </details>
 
+### WhatsApp numbers of each workspace
+
+**Devices** shows the numbers of one workspace. With more than one, pick it beside the title; **New number** adds to the
+workspace on screen. A disconnected number of another workspace shows in a notice at the top, with a link to it.
+
 ### Remove a WhatsApp number
 
 **Disconnect** on a number's card in **Devices** only pauses it: the conversations stay, and **Connect** brings it back.

@@ -33,9 +33,9 @@ import {
   historyResumeText,
   historyStateText,
 } from '../../lib/history';
-import { severalWorkspaces } from '../../lib/mode';
+import { numbersOf } from '../../lib/numbers';
 import type { Me, NumberItem } from '../../lib/types';
-import { TopBar, useNumbers, useRealtime } from '../chrome';
+import { NumbersBanner, TopBar, useNumbers, useRealtime } from '../chrome';
 import { rich, useT } from '../i18n';
 import { FactBones, FieldBones } from '../skeletons';
 import { EmptyState, ErrorLine, Modal, MoreMenu, NoWorkspace, useRunner } from '../ui';
@@ -47,7 +47,7 @@ import { RemoveNumberDialog } from './remove';
 const needsHand = (n: NumberItem) =>
   !!n.problem || ['logged_out', 'forbidden', 'qr_expired'].includes(n.status);
 
-export function Numbers({ me }: { me: Me }) {
+export function Numbers({ me, workspace: wanted }: { me: Me; workspace?: string | undefined }) {
   const tr = useT();
   const { numbers, failed, reload } = useNumbers();
   const [connecting, setConnecting] = useState<string | null>(null);
@@ -68,9 +68,19 @@ export function Numbers({ me }: { me: Me }) {
     },
   );
 
-  const adminWorkspaces = me.workspaces.filter((c) => c.role === 'admin');
-  // 48-screen-layout criterion 11: the remembered workspace is pre-selected
-  const [addWorkspace, setAddWorkspace] = useWorkspaceChoice(me.user.id, adminWorkspaces);
+  const workspaces = [...me.workspaces].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+  );
+  // one workspace at a time (130-devices-workspace): the link's, the remembered one, the default, the first
+  const [workspaceId, setWorkspace] = useWorkspaceChoice(me.user.id, workspaces, wanted);
+  const canAdd = workspaces.some((w) => w.id === workspaceId && w.role === 'admin');
+  const { here, elsewhere } = numbersOf(numbers, workspaceId);
+  function pickWorkspace(id: string) {
+    setWorkspace(id);
+    setError(null);
+    // reloading keeps what the person picked, not what the link named
+    window.history.replaceState(null, '', '/numbers');
+  }
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);
@@ -108,7 +118,7 @@ export function Numbers({ me }: { me: Me }) {
   const busyWithOne = !!(details || choosing || connecting || syncing || adding || removing);
   const order = useRef<string[]>([]);
   if (!busyWithOne || order.current.length === 0) {
-    order.current = [...(numbers ?? [])]
+    order.current = [...(here ?? [])]
       .sort((a, b) => Number(needsHand(b)) - Number(needsHand(a)))
       .map((n) => n.id);
   }
@@ -116,7 +126,7 @@ export function Numbers({ me }: { me: Me }) {
     const i = order.current.indexOf(n.id);
     return i < 0 ? order.current.length : i;
   };
-  const ordered = [...(numbers ?? [])].sort((a, b) => place(a) - place(b));
+  const ordered = [...(here ?? [])].sort((a, b) => place(a) - place(b));
 
   function start(id: string) {
     void run(async () => {
@@ -138,7 +148,19 @@ export function Numbers({ me }: { me: Me }) {
       <main className="page numbers">
         <div className="page-title">
           <h1>{tr('numbers.devices')}</h1>
-          {adminWorkspaces.length > 0 && (
+          {workspaces.length > 1 && (
+            <label>
+              {tr('common.workspace')}
+              <select value={workspaceId} onChange={(e) => pickWorkspace(e.target.value)}>
+                {workspaces.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {canAdd && (
             <button className="primary" type="button" onClick={() => setAdding(true)}>
               <Icon name="plus" />
 
@@ -146,6 +168,7 @@ export function Numbers({ me }: { me: Me }) {
             </button>
           )}
         </div>
+        <NumbersBanner me={me} numbers={elsewhere} />
         {error && (
           <p className="error" role="alert">
             {error}
@@ -155,15 +178,15 @@ export function Numbers({ me }: { me: Me }) {
           <NoWorkspace />
         ) : failed ? (
           <p className="empty">{tr('numbers.couldntLoadTheNumbers')}</p>
-        ) : numbers === null ? (
+        ) : here === null ? (
           <NumbersSkeleton />
-        ) : numbers.length === 0 ? (
+        ) : here.length === 0 ? (
           <EmptyState
             icon="phone"
             title={tr('numbers.noNumbersRegistered')}
             text={tr('numbers.connectTheFirst')}
           >
-            {adminWorkspaces.length > 0 && (
+            {canAdd && (
               <button className="primary" type="button" onClick={() => setAdding(true)}>
                 {tr('numbers.connectANumber')}
               </button>
@@ -181,10 +204,7 @@ export function Numbers({ me }: { me: Me }) {
                   label={n.label}
                   className="number-card"
                   icon={<Icon name="phone" size={20} />}
-                  description={[
-                    n.phone ? phoneLabel(tr, n.phone) : tr('numbers.noPhoneYet'),
-                    ...(severalWorkspaces(me) ? [n.workspace.name] : []),
-                  ].join(' · ')}
+                  description={n.phone ? phoneLabel(tr, n.phone) : tr('numbers.noPhoneYet')}
                   title={
                     <>
                       {n.label}{' '}
@@ -332,10 +352,7 @@ export function Numbers({ me }: { me: Me }) {
         )}
         {adding && (
           <NewNumberDialog
-            workspaces={adminWorkspaces}
-            workspace={addWorkspace}
-            asksWorkspace={severalWorkspaces(me)}
-            onWorkspace={setAddWorkspace}
+            workspace={workspaceId}
             onClose={() => setAdding(false)}
             onAdded={async () => {
               setAdding(false);
@@ -379,7 +396,7 @@ export function Numbers({ me }: { me: Me }) {
           <NumberBotDialog
             number={choosing}
             onClose={() => setChoosing(null)}
-            onCreate={() => setAddWorkspace(choosing.workspace.id)}
+            onCreate={() => setWorkspace(choosing.workspace.id)}
             onSaved={async () => {
               // another number's dialog may be open by now
               setChoosing((c) => (c?.id === choosing.id ? null : c));
@@ -557,17 +574,11 @@ function HistoryBlock({
 
 /** "New number" (criterion 17): stays open with the error when the api refuses. */
 function NewNumberDialog({
-  workspaces,
   workspace,
-  asksWorkspace,
-  onWorkspace,
   onClose,
   onAdded,
 }: {
-  workspaces: Me['workspaces'];
   workspace: string;
-  asksWorkspace: boolean;
-  onWorkspace: (id: string) => void;
   onClose: () => void;
   onAdded: () => Promise<void>;
 }) {
@@ -608,23 +619,6 @@ function NewNumberDialog({
         onSubmit={submit}
         aria-label={tr('numbers.newNumber')}
       >
-        {asksWorkspace && (
-          <label>
-            {tr('common.workspace')}
-            <select
-              name="workspaceId"
-              required
-              value={workspace}
-              onChange={(e) => onWorkspace(e.target.value)}
-            >
-              {workspaces.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
         <label>
           {tr('numbers.numberNickname')}
           <input name="label" placeholder={tr('common.eGSales')} required maxLength={80} />
