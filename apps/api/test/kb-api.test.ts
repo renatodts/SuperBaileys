@@ -551,4 +551,17 @@ describe('"Test" searches the real store (119-store-product-search criteria 2, 7
     // one read for the tool and the check
     expect(sim.requests).toHaveLength(2);
   });
+
+  it('says which photo a real conversation would send (130-send-product-photo criterion 9)', async () => {
+    const photo = 'https://loja.example.com/fotos/caneca.jpg';
+    const { res, sent } = await chat([
+      calls('send_product_photo', { photo }),
+      answer({ content: 'Essa é a caneca.' }),
+    ]);
+    expect(offered(sent[0])).toContain('send_product_photo');
+    expect(res.tools[0]).toMatchObject({
+      simulated: true,
+      args: { product: 'Caneca de cerâmica (300 ml)', photo },
+    });
+  });
 });

@@ -113,7 +113,7 @@ It has to be the one chosen for the platform in **Settings → Platform → Curr
 - `available` is the number of units, or `null` when the store does not count them.
 - `description`, `imageUrl` and `productUrl` are public and optional: missing, `null` or wrong, the product is still sold. AI agents give them to customers.
   - `description` is plain text, 1,000 characters at most.
-  - `imageUrl` is a photo of this variant, or of the product, that opens without signing in, also inside the pages of another address: the panel shows it beside the product's name.
+  - `imageUrl` is a photo of this variant, or of the product, that opens without signing in, also inside the pages of another address: the panel shows it beside the product's name, and AI agents send it to customers as an image. For that it has to be a JPEG, PNG or still WebP of at most 10 MB and 50 megapixels, at the address itself, not behind a redirect.
   - `productUrl` is the public page, open on this variant if the page can. It is used exactly as it comes.
   - An address that is not `https` is ignored.
 

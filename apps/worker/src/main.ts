@@ -135,6 +135,16 @@ runMain(logger, async () => {
       settingsCipher: createSecretCipher(config.APP_SECRET, SETTINGS_CIPHER_INFO),
       web: webOptions(config.AI_PRIVATE_HOSTS),
     }),
+    // without object storage there is nowhere to put a photo, and the tool says so (AD-150)
+    ...(stored
+      ? {
+          productPhotos: {
+            store: stored,
+            onFail: (workspaceId: string, code: string) =>
+              logger.warn({ workspaceId, code }, 'photo of a product not sent'),
+          },
+        }
+      : {}),
     // 119-store-product-search: store ids and codes only
     store: {
       cipher: createSecretCipher(config.APP_SECRET, STORE_CIPHER_INFO),

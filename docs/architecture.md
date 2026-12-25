@@ -33,7 +33,7 @@ flowchart LR
 ```
 
 1. Only `apps/web` is published; it renders pages and proxies `/api/*` (AD-017).
-2. `apps/api` serves REST and Server-Sent Events (`GET /events`), migrates on boot, runs ffmpeg (the worker also has ffmpeg, to convert audio for transcription, AD-056, and photos for the AI, AD-096).
+2. `apps/api` serves REST and Server-Sent Events (`GET /events`), migrates on boot, runs ffmpeg (the worker also has ffmpeg, to convert audio for transcription, AD-056, photos for the AI, AD-096, and photos of products, AD-150).
 3. Postgres holds everything; request paths use the runtime role `superbaileys_app` under RLS (AD-003).
 4. Redis carries BullMQ queues, the realtime channel `rt:events`, locks `wa:lock:<numberId>` and nudges `wa:control`.
 5. S3 (SeaweedFS in compose) holds media and logos, private (AD-004, AD-020).
@@ -173,7 +173,7 @@ flowchart TD
    run as a `bot.mcp` job on `bot-ai`. Without the simulation, only a run's first message is planned
    this way, to leave 5 s after the customer's (AD-128).
 5. Job id `bot-ai-<runId>-<turn>`; with `transcribe` (AD-046), the only queues that call a model (AD-036). A turn waits up to 30 s while the newest audio is still being stored or transcribed, and the agent reads a transcribed audio as its text behind an audio marker. An agent that reads images (AD-096) waits the same for a photo; the worker makes it a small JPEG that goes only to the provider. What was said before the current service (`packages/db/src/service-border.ts`, AD-134) goes as one block of quotes, not as turns.
-6. Loop: model call, tools, call again until text or a route call; budget per workspace (AD-034). `runBotTurn` (`packages/ai/src/bot-turn.ts`) is the whole turn, the same for the worker and both Test chats: the loop, the call that follows an announced action (AD-071), then for a risky answer one reader call and at most one correction (AD-137), metered as `ai_usage.source = 'check'`. The workspace's store is read at most once in a turn (`storeLook`, `packages/store/src/look.ts`), for the tool `search_products` and for the reader (AD-140).
+6. Loop: model call, tools, call again until text or a route call; budget per workspace (AD-034). `runBotTurn` (`packages/ai/src/bot-turn.ts`) is the whole turn, the same for the worker and both Test chats: the loop, the call that follows an announced action (AD-071), then for a risky answer one reader call and at most one correction (AD-137), metered as `ai_usage.source = 'check'`. The workspace's store is read at most once in a turn (`storeLook`, `packages/store/src/look.ts`), for the tools `search_products` and `send_product_photo` and for the reader (AD-140). A product's photo is downloaded, made a JPEG and stored while its tool runs (`apps/worker/src/product-photo.ts`), so a photo that cannot go is the tool's answer; it leaves as a message of its own before the texts of the same turn (AD-150).
 7. Tools and limits: AD-038.
 8. Re-checks the run under lock, so a stale or retried turn changes nothing.
 9. AD-066: `prepareHttpTurn` opens the credential and records the call before it leaves; a retry never repeats a call that may change data. Job id `bot-http-<runId>-<turn>`, 5 in flight and 60 a minute per workspace.

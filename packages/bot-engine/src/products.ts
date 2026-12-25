@@ -1,6 +1,6 @@
 import { type Currency, moneyText } from './currency.js';
 import { clip } from './text.js';
-import type { ToolOutcome } from './tools.js';
+import { PHOTO_TOOL, type ToolOutcome, toolArgs } from './tools.js';
 
 // The products of the workspace's store for an AI agent (119-store-product-search, AD-140): the
 // search, the text of the tool and the text of the check. Pure. These are the only two texts made of
@@ -222,6 +222,80 @@ export function productSearch(look: ShopLook) {
     };
   };
 }
+
+// ------------------------------------------------------------------ the photo (AD-150)
+
+/** Photos one answer may take along. */
+export const PHOTOS_PER_ANSWER = 3;
+
+export const ERR_PHOTO_UNKNOWN =
+  'erro: esse endereço não é a foto de um produto à venda. Busque o produto com search_products e use o endereço que vier em "Foto".';
+export const ERR_PHOTO_LIMIT =
+  'erro: esta foto não vai, não cabem mais fotos nesta resposta. Não diga que a enviou.';
+export const ERR_PHOTO_FAILED =
+  'erro: a foto não foi enviada. Não diga que enviou; se ajudar o cliente, escreva o endereço dela.';
+
+export interface PhotoOptions {
+  look: ShopLook;
+  /** Makes the photo ready to leave with the answer; false when it could not. Absent in "Test". */
+  prepare?: (photo: { url: string; caption: string }) => Promise<boolean>;
+  /** How many fit; a group near its limit has less room. */
+  max?: number;
+}
+
+/** The caption of a photo that several products share, which names none of them. */
+const SHARED_PHOTO = 'Foto do produto';
+
+/**
+ * `send_product_photo` of one turn: only a photo of what the store sells now, each once. `drop` frees
+ * the places of the photos chosen so far, when the check of the answer refused them.
+ */
+export function productPhotos(o: PhotoOptions) {
+  const max = Math.min(PHOTOS_PER_ANSWER, o.max ?? PHOTOS_PER_ANSWER);
+  const going = new Set<string>();
+  const send = async (args: Record<string, string>): Promise<ToolOutcome> => {
+    const url = args.photo?.trim() ?? '';
+    const r = await o.look();
+    if (!r.ok) return { content: ERR_SHOP, ok: false };
+    const [first, ...others] = forSale(r.products).filter((p) => p.imageUrl === url);
+    if (!url || !first) return { content: ERR_PHOTO_UNKNOWN, ok: false };
+    // one photo for several sizes says nothing of the size
+    const caption = clip(
+      others.some((p) => p.name !== first.name)
+        ? SHARED_PHOTO
+        : others.length > 0
+          ? first.name.replace(/\s+/g, ' ')
+          : titleOf(first),
+      CAPTION_MAX,
+    );
+    if (!going.has(url)) {
+      if (going.size >= max) return { content: ERR_PHOTO_LIMIT, ok: false };
+      if (o.prepare && !(await o.prepare({ url, caption }))) {
+        return { content: ERR_PHOTO_FAILED, ok: false };
+      }
+      going.add(url);
+    }
+    const content = `A foto de ${JSON.stringify(caption)} vai para o cliente antes da sua resposta.`;
+    return o.prepare
+      ? { content, ok: true }
+      : { content, ok: true, simulated: true, args: { product: caption, photo: url } };
+  };
+  return { send, drop: () => going.clear() };
+}
+const CAPTION_MAX = 200;
+
+/** The photo addresses that the calls of a turn made ready, each once, in order. */
+export function photosOfCalls(
+  calls: readonly { name: string; arguments: string; ok: boolean }[],
+): string[] {
+  const urls = calls.flatMap((c) =>
+    c.ok && c.name === PHOTO_TOOL ? [toolArgs(c.name, c.arguments)?.photo?.trim() ?? ''] : [],
+  );
+  return [...new Set(urls)].filter(Boolean);
+}
+
+/** The words of an answer that came with photos and nothing else. */
+export const photoText = (n: number) => (n > 1 ? 'Aqui estão as fotos.' : 'Aqui está a foto.');
 
 // ------------------------------------------------------------------ the check (AD-137)
 

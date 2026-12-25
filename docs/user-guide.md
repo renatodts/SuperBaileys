@@ -680,7 +680,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
 - **Store products.** When the workspace's [online store](#products-of-your-online-store) is on, an agent with the default tool **Search store products** looks
   products up in the store while it answers: name, description, current price, page and photo addresses, and whether the
   quantity the customer wants is in stock. It never learns how many units there are, though somebody who asks for one quantity
-  after another can work it out. The bot sends addresses, not the photo itself. Nothing about the customer goes to the store. When the store does not answer, the agent says that someone will confirm.
+  after another can work it out. When the customer asks for a photo or wants to see a product, the agent sends the photo itself as a WhatsApp image, with the product's name under it, before its answer: up to 3 photos an answer. To keep an agent from sending photos, say so in its instructions. In the test chat the photo is only shown. Nothing about the customer goes to the store. When the store does not answer, the agent says that someone will confirm.
 - **Settings → Platform → AI** lets the super-admin choose which tools are on by default for every AI agent (CRM and sales tools
   start off, the others on) and the search limits. Web search stays
   off until a provider is configured. Choose Tavily or a self-hosted SearXNG instance and set

@@ -34,6 +34,7 @@ const TOOL: Record<string, MessageKey> = {
   read_page: 'server.readPage',
   search_knowledge: 'server.searchKnowledge',
   search_products: 'server.searchProducts',
+  send_product_photo: 'server.sendProductPhoto',
   search_web: 'server.searchWeb',
 };
 const ABOUT: Record<string, MessageKey> = {
@@ -112,6 +113,7 @@ export function simulatedResult(
     }
   };
   if (t.name === 'read_contact') return tr('server.sampleContact');
+  if (t.name === 'send_product_photo') return tr('server.wouldSendPhoto', { product: a.product });
   const text = would();
   return text ? tr('server.nothingSaved', { would: text }) : t.result;
 }

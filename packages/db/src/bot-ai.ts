@@ -18,6 +18,7 @@ import {
   linksIn,
   maskSecrets,
   maxTurnsOf,
+  PHOTOS_PER_ANSWER,
   type RunContext,
   type RunState,
   routeTools,
@@ -71,6 +72,7 @@ import {
   servingBot,
   simulationOf,
   stateNow,
+  type TurnPhoto,
 } from './bot.js';
 import { AI_CHAIN_MAX, type SimInput, type SimState, simFlow, simSecrets } from './bot-agents.js';
 import { type FillCall, fillAgent, fillRequest, prepareFill } from './bot-deal-ai.js';
@@ -80,7 +82,13 @@ import { notStruck } from './bot-say.js';
 import type { Db, Tx } from './client.js';
 import { getCurrency } from './currency.js';
 import { hideSaleLinks } from './deal-sales.js';
-import { aiCallsSpent, groupContextRows, participantName, participantPhone } from './group-bots.js';
+import {
+  aiCallsSpent,
+  groupContextRows,
+  messagesLeft,
+  participantName,
+  participantPhone,
+} from './group-bots.js';
 import { NIL_UUID } from './groups.js';
 import { InboxError, type InboxTenant } from './inbox.js';
 import {
@@ -178,6 +186,8 @@ export interface AiCall {
   photoTokensLeft: number;
   /** 114-check-before-answer: absent when the agent's switch is off; its tokens left (criterion 6). */
   checkTokensLeft?: number;
+  /** Photos of the store that still fit in a real turn, and the number they leave from (AD-150). */
+  photos?: { max: number; numberId: string };
 }
 
 /** What "Test" shows of what the AI was asked: its own texts, never the whole prompt (116). */
@@ -537,6 +547,11 @@ export async function prepareAiTurn(
         },
         settings: t.settings,
         mcp: t.mcp,
+        photos: {
+          // one place is the answer's
+          max: group ? Math.max(0, (await messagesLeft(tx, c, new Date())) - 1) : PHOTOS_PER_ANSWER,
+          numberId: c.waNumberId,
+        },
         simulate: (await simulationOf(tx, agent, state)) !== null,
         photoTokensLeft: link.photoTokensLeft,
         ...(aiAgent.checkReplies ? { checkTokensLeft: link.checkTokensLeft } : {}),
@@ -547,11 +562,21 @@ export async function prepareAiTurn(
 
 /** One stored message for the model; a deleted one says only that (62-special-messages criterion 10). */
 function asContext(
-  m: Pick<typeof messages.$inferSelect, 'direction' | 'kind' | 'text' | 'payload' | 'deletedAt'>,
+  m: Pick<
+    typeof messages.$inferSelect,
+    'authorType' | 'direction' | 'kind' | 'text' | 'payload' | 'deletedAt' | 'status'
+  >,
 ): ContextMessage {
   const direction = m.direction as 'in' | 'out';
   if (m.deletedAt) return { direction, kind: 'text', text: '[mensagem apagada]' };
   const p = m.payload as { caption?: string; location?: ContextMessage['location'] } | null;
+  if (m.authorType === 'bot' && m.kind === 'image' && m.status === 'failed') {
+    return {
+      direction,
+      kind: 'text',
+      text: `[foto que não chegou ao cliente] ${p?.caption ?? ''}`.trim(),
+    };
+  }
   return {
     direction,
     kind: m.kind,
@@ -580,7 +605,15 @@ export async function contextOf(
 
 type ContextRow = Pick<
   typeof messages.$inferSelect,
-  'id' | 'authorType' | 'direction' | 'kind' | 'text' | 'payload' | 'deletedAt' | 'createdAt'
+  | 'id'
+  | 'authorType'
+  | 'direction'
+  | 'kind'
+  | 'text'
+  | 'payload'
+  | 'deletedAt'
+  | 'createdAt'
+  | 'status'
 >;
 
 /** The rows as the model reads them; `photos` are the storage keys of the ones it also sees. */
@@ -749,6 +782,8 @@ export interface AiTurnExtras {
   toolsUsed?: string[];
   /** URLs the turn's searches returned (criterion 26a). */
   urls?: string[];
+  /** Photos of the store that go before the answer (AD-150). */
+  photos?: TurnPhoto[];
 }
 
 export type AiResult = ({ choice: AiChoice } | { error: string }) & AiTurnExtras;
@@ -831,6 +866,7 @@ export async function applyAiTurn(
       ...(choice.kind === 'reply' ? { aiAgentName: call.aiAgentName } : {}),
       origin: 'ai',
       events,
+      ...(result.photos?.length ? { photos: result.photos } : {}),
       ...(deferred && (deferred.crm.length > 0 || deferred.mcp.length > 0) ? { deferred } : {}),
     });
   });
