@@ -84,6 +84,8 @@ export interface AiClientOptions {
   timeoutMs: number;
   /** Tests inject a dispatcher; production uses the guarded agent. */
   dispatcher?: Dispatcher;
+  /** Tests only: the DNS behind the guarded agents. */
+  resolve?: typeof dnsLookup;
 }
 
 /** One audio file for `/audio/transcriptions` (27-audio-transcription criterion 4). */
@@ -184,7 +186,9 @@ function imageModels(entries: { name: unknown; sees: boolean | undefined }[]): s
 }
 
 export function createAiClient(opts: AiClientOptions): AiClient {
-  const dispatcher = opts.dispatcher ?? createGuardedAgent(opts.privateHosts);
+  const dispatcher = opts.dispatcher ?? createGuardedAgent(opts.privateHosts, opts.resolve);
+  // apart, so no call of a workspace's connection takes a socket open to the installation's network (AD-151)
+  const publicDispatcher = opts.dispatcher ?? createGuardedAgent([], opts.resolve);
 
   async function call(
     conn: Connection,
@@ -193,7 +197,7 @@ export function createAiClient(opts: AiClientOptions): AiClient {
     onStatus: (status: number, text: string) => AiError | null,
   ): Promise<unknown> {
     const url = new URL(`${conn.baseUrl}${path}`);
-    assertHostAllowed(url, opts.privateHosts);
+    assertHostAllowed(url, conn.publicOnly ? [] : opts.privateHosts);
     const headers = requestHeaders(conn);
     if (init.body !== undefined) headers['content-type'] = 'application/json';
     const secrets = conn.apiKey ? [conn.apiKey] : [];
@@ -206,7 +210,7 @@ export function createAiClient(opts: AiClientOptions): AiClient {
         // undici sets the multipart content type with its boundary
         ...(init.form ? { body: init.form } : {}),
         redirect: 'manual',
-        dispatcher,
+        dispatcher: conn.publicOnly ? publicDispatcher : dispatcher,
         signal: AbortSignal.timeout(init.timeoutMs ?? opts.timeoutMs),
       });
     } catch (err) {

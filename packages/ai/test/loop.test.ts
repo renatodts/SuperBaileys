@@ -6,7 +6,7 @@ import { type FakeProvider, startFakeProvider } from './fake-provider.js';
 
 let provider: FakeProvider;
 const client = () => createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 2000 });
-const conn = () => ({ preset: 'custom', baseUrl: provider.url, apiKey: 'sk-x' });
+const conn = () => ({ preset: 'custom', baseUrl: provider.url, apiKey: 'sk-x', publicOnly: false });
 const request = () => ({
   model: 'm',
   messages: [{ role: 'user' as const, content: 'oi' }],

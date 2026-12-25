@@ -79,9 +79,14 @@ export function parsePrivateHosts(raw: string | undefined): string[] {
 /**
  * Validates and normalizes a base URL (criteria 6, 8): `https:` only (`http:` too for a listed
  * private host), no user info, query or fragment, at most 300 characters, and an IP-literal host
- * that is not in a blocked range. Returns the URL without a trailing slash.
+ * that is not in a blocked range. `refuseHosts`: names that are the installation's own, for a connection of
+ * a workspace (AD-151). Returns the URL without a trailing slash.
  */
-export function normalizeBaseUrl(raw: string, privateHosts: readonly string[]): string {
+export function normalizeBaseUrl(
+  raw: string,
+  privateHosts: readonly string[],
+  refuseHosts: readonly string[] = [],
+): string {
   const text = raw.trim();
   if (!text || text.length > BASE_URL_MAX) throw new AiError('invalid_url');
   let url: URL;
@@ -98,6 +103,7 @@ export function normalizeBaseUrl(raw: string, privateHosts: readonly string[]): 
   }
   // `new URL` drops an empty `?` or `#`; the raw text still has it.
   if (/[?#]/.test(text)) throw new AiError('invalid_url');
+  if (refuseHosts.includes(host)) throw new AiError('blocked_url');
   if (!isPrivate && (host === 'localhost' || host.endsWith('.localhost'))) {
     throw new AiError('blocked_url');
   }

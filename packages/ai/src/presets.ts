@@ -139,6 +139,11 @@ export interface Connection {
   baseUrl: string;
   /** Null for a keyless server (LiteLLM without auth, Ollama). */
   apiKey: string | null;
+  /**
+   * Of a workspace: no call reaches a host of `AI_PRIVATE_HOSTS`, only public addresses (AD-151). Required, so
+   * whoever makes a connection says it.
+   */
+  publicOnly: boolean;
 }
 
 /** A Cloudflare account's OpenAI-compatible AI base (AD-058). */

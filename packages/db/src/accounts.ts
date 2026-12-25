@@ -721,7 +721,12 @@ export async function createWorkspace(
   input: { name: string; connectionIds?: string[]; join?: boolean },
 ): Promise<WorkspaceItem> {
   const c = await insertWorkspace(tx, actor, input.name);
-  const all = await tx.select({ id: aiConnections.id }).from(aiConnections).for('share');
+  // one of another workspace stays its own (AD-151)
+  const all = await tx
+    .select({ id: aiConnections.id })
+    .from(aiConnections)
+    .where(isNull(aiConnections.workspaceId))
+    .for('share');
   const picked = new Set(input.connectionIds ?? []);
   const allowed = (await getMode(tx)) === 'personal' ? all : all.filter((x) => picked.has(x.id));
   if (allowed.length) {
