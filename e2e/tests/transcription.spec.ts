@@ -38,7 +38,10 @@ test('an admin turns transcription on and the audio bubbles show it (criteria 5,
   // where it was before (131 criterion 11)
   await page.goto('/bots/transcription');
   await expect(page).toHaveURL(/\/settings\/ai\?tab=transcription/);
-  await page.getByLabel('Workspace').selectOption({ label: 'Riviera' });
+  // by its whole name: the hint of the connection has the word too
+  await page
+    .getByRole('combobox', { name: 'Workspace', exact: true })
+    .selectOption({ label: 'Riviera' });
   const box = page.getByRole('region', { name: 'Transcrição de áudio' });
   await expect(box).toContainText('enviados ao provedor da conexão escolhida');
   await box.getByLabel('Conexão').selectOption({ label: name });
