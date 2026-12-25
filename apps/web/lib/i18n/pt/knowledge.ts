@@ -60,25 +60,35 @@ export const knowledge: Record<keyof typeof en, string> = {
   knowledgeBaseSearch: 'Busca na base de conhecimento',
   searchHelp:
     'Ajuda os agentes a achar a resposta certa mesmo quando o cliente usa outras palavras.',
-  offSearchByWords: 'Desligada (busca por palavras)',
-  searchSentTo: 'Os documentos e as perguntas são enviados a este provedor.',
+  searchNeedsAConnection:
+    'Com uma conexão, os agentes acham a resposta certa mesmo quando o cliente usa outras palavras.',
+  noConnectionOffersIt:
+    'Nenhuma das suas conexões oferece esta busca. Adicione uma de outro provedor.',
+  suggestedModel: 'Modelo sugerido para esta conexão.',
+  checkTheKeyThere: 'Confira a chave de API em Conexões.',
+  checkTheKey: 'Conferir a chave de API',
+  platformFixesTheKey: 'Quem administra a plataforma pode corrigir.',
+  offSearchByWords: 'Nenhuma (busca por palavras)',
+  searchSentTo: 'Este provedor recebe os documentos e as perguntas.',
   noEmbeddingsHere: ' (não oferece esta busca)',
   searchModelExample: 'Ex.: text-embedding-3-small',
   preparingDocuments:
     'Preparando documentos: {ready} de {documents}. Você pode continuar usando os agentes.',
-  searchReady: 'Pronta: {documents, plural, one {# documento} other {# documentos}}.',
+  searchReady:
+    'Pronta. Os agentes já usam esta busca em {documents, plural, one {# documento} other {# documentos}}.',
   addDocumentsFirst: 'Adicione documentos à base de conhecimento',
-  improveTheSearch: 'Melhorar a busca com IA',
+  improveTheSearch: 'Melhorar a busca dos agentes',
   agentsSearchByWords: 'Os agentes estão buscando por palavras.',
   searchQuotaEnded:
-    'A cota grátis de hoje acabou. Continua sozinha em {time}. Até lá, os agentes buscam por palavras.',
+    'A cota grátis de hoje acabou. A busca com IA volta sozinha em {time}. Até lá, os agentes buscam por palavras.',
   searchLimitReached: 'O limite do mês desta conexão foi atingido.',
   raiseTheLimit: 'Mudar o limite',
   platformRaisesTheLimit: 'Quem administra a plataforma pode aumentar.',
-  searchKeyRefused: 'O provedor recusou a chave. Confira a chave de API da conexão.',
+  searchKeyRefused: 'O provedor recusou a chave desta conexão.',
   searchModelNotFound: 'O provedor não tem este modelo para esta busca. Confira o nome.',
   searchNotAnswering: 'O provedor não está respondendo. Vamos continuar tentando.',
-  searchRefusedToTry: 'O provedor não aceitou este modelo: {message}',
+  searchRefusedToTry:
+    'O provedor não aceitou este modelo. Confira o nome ou escolha outra conexão. Resposta do provedor: {message}',
   searchTryFailed: 'Não foi possível falar com o provedor. Tente de novo em alguns minutos.',
   searchQuotaEndedToTry: 'A cota grátis do provedor acabou por hoje. Tente de novo amanhã.',
   couldntLoadTheSearch: 'Não foi possível carregar a busca na base de conhecimento.',

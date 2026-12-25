@@ -2,8 +2,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// 13-ai-agents criterion 24, changed by 16-ai-step criterion 22: of the worker, only the
-// `bot-ai` job calls a model; the gateway, the bot engine and the inbox and bot rules never import
+// 13-ai-agents criterion 24, changed by 16-ai-step criterion 22: of the worker, only the jobs
+// `bot-ai`, `kb-index` and `transcribe` call a model; the gateway, the bot engine and the inbox and bot rules never import
 // the AI client.
 
 const root = join(import.meta.dirname, '..', '..', '..');
@@ -17,7 +17,7 @@ function files(dir: string): string[] {
 }
 
 describe('who may call a model', () => {
-  it('in the worker only bot-ai.ts, its MCP tools (bot-mcp.ts, AD-052, no model), the HTTP step (bot-http.ts, no model) and transcribe.ts (AD-046) import @superbaileys/ai; the gateway and the bot rules never', () => {
+  it('in the worker only bot-ai.ts, its MCP tools (bot-mcp.ts, AD-052, no model), the HTTP step (bot-http.ts, no model), kb-index.ts (AD-152) and transcribe.ts (AD-046) import @superbaileys/ai; the gateway and the bot rules never', () => {
     const workerFiles = files(join(root, 'apps', 'worker', 'src'));
     const importers = workerFiles.filter((p) =>
       readFileSync(p, 'utf8').includes("from '@superbaileys/ai"),
@@ -26,6 +26,7 @@ describe('who may call a model', () => {
       '/apps/worker/src/bot-ai.ts',
       '/apps/worker/src/bot-http.ts',
       '/apps/worker/src/bot-mcp.ts',
+      '/apps/worker/src/kb-index.ts',
       '/apps/worker/src/transcribe.ts',
     ]);
     const paths = [

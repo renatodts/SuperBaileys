@@ -254,7 +254,7 @@ export function KnowledgeList({ me, wanted }: { me: Me; wanted?: string }) {
             {usageText(tr, list.usage)}
             {!list.byMeaning && list.documents.length > 0 && (
               <>
-                {' · '}
+                <span className="kb-dot"> · </span>
                 <a href={knowledgeSearchHref(workspaceId)}>{tr('knowledge.improveTheSearch')}</a>
               </>
             )}

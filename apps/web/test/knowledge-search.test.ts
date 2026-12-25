@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { connectionUse, inUseText } from '../lib/ai';
-import { type KnowledgeSearchSetting, searchState } from '../lib/knowledge-search';
+import { type KnowledgeSearchSetting, searchErrorText, searchState } from '../lib/knowledge-search';
 import { en } from './tr';
 
 // 132-knowledge-by-meaning criteria 11 and 18: what the screens say.
@@ -28,8 +28,11 @@ describe('the state of the search', () => {
     expect(state({ error: 'budget_exhausted' }).kind).toBe('limit');
     const text = (error: string, retryAt: string | null = null) =>
       (state({ error, retryAt }) as { text: string }).text;
-    expect(text('ai_quota_exhausted', '2026-12-26T00:05:00Z')).toMatch(/continues by itself on/);
-    expect(text('ai_auth')).toMatch(/Check the API key.* by words\.$/);
+    expect(text('ai_quota_exhausted', '2026-12-26T00:05:00Z')).toMatch(/comes back by itself on/);
+    expect(state({ error: 'ai_auth' }).kind).toBe('key');
+    // who may put the key right depends on whose connection it is
+    expect(searchErrorText(en, 'ai_auth', {}, true)).toMatch(/administrator can fix it/);
+    expect(searchErrorText(en, 'ai_auth')).toMatch(/in Connections/);
     expect(text('ai_timeout')).toMatch(/keep trying\. Agents are searching by words\.$/);
   });
 

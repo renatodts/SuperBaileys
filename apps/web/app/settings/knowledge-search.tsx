@@ -63,6 +63,8 @@ export function KnowledgeSearch({ workspaceId }: { workspaceId: string }) {
     return () => clearInterval(timer);
   }, [live, url]);
 
+  const isShared = (id: string | null) => connections?.find((c) => c.id === id)?.own === false;
+
   async function save() {
     setBusy(true);
     setError(null);
@@ -77,7 +79,7 @@ export function KnowledgeSearch({ workspaceId }: { workspaceId: string }) {
     } catch (err) {
       setError(
         err instanceof ApiError
-          ? searchErrorText(tr, err.code, err.body)
+          ? searchErrorText(tr, err.code, err.body, isShared(draft.connectionId))
           : searchErrorText(tr, undefined),
       );
     } finally {
@@ -110,7 +112,7 @@ export function KnowledgeSearch({ workspaceId }: { workspaceId: string }) {
         <p className="empty">
           <Icon name="spark" size={28} />
           <strong>{tr('connections.noAiConnectionsYet')}</strong>
-          <span className="muted">{tr('knowledge.searchHelp')}</span>
+          <span className="muted">{tr('knowledge.searchNeedsAConnection')}</span>
           <a href={aiConnectionsHref(workspaceId)}>{tr('transcription.addConnection')}</a>
         </p>
       </section>
@@ -144,24 +146,36 @@ export function KnowledgeSearch({ workspaceId }: { workspaceId: string }) {
               disabled={(c) => !offers(c)}
             />
           </select>
-          <Hint id="knowledge-search-help">{chosen ? tr('knowledge.searchSentTo') : ''}</Hint>
+          <Hint id="knowledge-search-help">
+            {chosen
+              ? tr('knowledge.searchSentTo')
+              : connections.some(offers)
+                ? ''
+                : tr('knowledge.noConnectionOffersIt')}
+          </Hint>
         </label>
         {chosen && (
           <label>
             {tr('common.model')}
             <input
+              aria-describedby="knowledge-search-model"
               value={draft.model}
               maxLength={200}
               placeholder={tr('knowledge.searchModelExample')}
               onChange={(e) => setDraft({ ...draft, model: e.target.value })}
             />
+            <Hint id="knowledge-search-model">
+              {chosen.embeddingModel && draft.model === chosen.embeddingModel
+                ? tr('knowledge.suggestedModel')
+                : ''}
+            </Hint>
           </label>
         )}
       </Fields>
-      <State
-        setting={setting}
-        shared={connections.find((c) => c.id === setting.connectionId)?.own === false}
-      />
+      {/* of what is saved: not beside another choice */}
+      {draft.connectionId === (setting.connectionId ?? '') && draft.model === setting.model && (
+        <State setting={setting} shared={isShared(setting.connectionId)} />
+      )}
       <ErrorLine error={error} />
       <div className="row-actions">
         <button
@@ -203,6 +217,19 @@ function State({ setting, shared }: { setting: KnowledgeSearchSetting; shared: b
       return (
         <p className="muted" role="status">
           {tr('knowledge.searchReady', { documents })}
+        </p>
+      );
+    case 'key':
+      return (
+        <p className="kb-warning" role="status">
+          {state.text}{' '}
+          {shared ? (
+            tr('knowledge.platformFixesTheKey')
+          ) : (
+            <a href={aiConnectionsHref(workspaceId)}>{tr('knowledge.checkTheKey')}</a>
+          )}
+          {shared ? ' ' : '. '}
+          {tr('knowledge.agentsSearchByWords')}
         </p>
       );
     case 'limit':

@@ -17,8 +17,11 @@ export interface KnowledgeSearchSetting {
 
 export type SearchState =
   | { kind: 'off' | 'empty' | 'preparing' | 'ready' }
-  /** `limit`: the connection's month is spent. */
-  | { kind: 'stopped' | 'limit'; text: string };
+  /** `limit`: the connection's month is spent; `key`: its key was refused. Who owns it puts it right. */
+  | { kind: 'stopped' | 'limit' | 'key'; text: string };
+
+const keyRefused = (code: string | null | undefined) =>
+  code === 'ai_auth' || code === 'ai_key_unreadable';
 
 /** What the line under the form says of the choice that is saved (criterion 18). */
 export function searchState(tr: Translate, s: KnowledgeSearchSetting): SearchState {
@@ -33,13 +36,12 @@ export function searchState(tr: Translate, s: KnowledgeSearchSetting): SearchSta
       text: tr('knowledge.searchQuotaEnded', { time: dayTimeText(tr, s.retryAt) }),
     };
   }
+  if (keyRefused(s.error)) return { kind: 'key', text: tr('knowledge.searchKeyRefused') };
   if (s.error) {
     const why =
-      s.error === 'ai_auth' || s.error === 'ai_key_unreadable'
-        ? tr('knowledge.searchKeyRefused')
-        : s.error === 'ai_model_not_found'
-          ? tr('knowledge.searchModelNotFound')
-          : tr('knowledge.searchNotAnswering');
+      s.error === 'ai_model_not_found'
+        ? tr('knowledge.searchModelNotFound')
+        : tr('knowledge.searchNotAnswering');
     return { kind: 'stopped', text: `${why} ${tr('knowledge.agentsSearchByWords')}` };
   }
   return { kind: s.ready < s.documents ? 'preparing' : 'ready' };
@@ -50,7 +52,12 @@ export function searchErrorText(
   tr: Translate,
   code: string | undefined,
   body: Record<string, unknown> = {},
+  shared = false,
 ): string {
+  if (keyRefused(code)) {
+    const next = tr(shared ? 'knowledge.platformFixesTheKey' : 'knowledge.checkTheKeyThere');
+    return `${tr('knowledge.searchKeyRefused')} ${next}`;
+  }
   switch (code) {
     case 'model_required':
     case 'invalid_model':
@@ -60,9 +67,6 @@ export function searchErrorText(
       return tr('knowledge.searchModelNotFound');
     case 'connection_not_found':
       return tr('transcription.aiConnectionNotFound');
-    case 'ai_auth':
-    case 'ai_key_unreadable':
-      return tr('knowledge.searchKeyRefused');
     case 'ai_quota_exhausted':
       return tr('knowledge.searchQuotaEndedToTry');
     case 'ai_provider_error':

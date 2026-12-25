@@ -911,6 +911,15 @@ small + .counter {
 .kb-usage {
   margin: 8px 0;
 }
+@media (max-width: 640px) {
+  .kb-usage .kb-dot {
+    display: none;
+  }
+  .kb-usage a {
+    display: block;
+    margin-top: 6px;
+  }
+}
 .kb-content {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
