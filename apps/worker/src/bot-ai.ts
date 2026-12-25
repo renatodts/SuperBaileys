@@ -43,13 +43,13 @@ import {
   dealTouched,
   dryRunCrmTool,
   fillLoop,
+  findKnowledge,
   prepareAiTurn,
   readFill,
   recordBotUsage,
   resumeRun,
   runCrmTool,
   searchConfigOf,
-  searchKnowledge,
   turnIsCurrent,
   withTenant,
 } from '@superbaileys/db';
@@ -295,8 +295,11 @@ export async function processBotAi(
     };
     const mcpEntries = new Map(call.mcp.map((e) => [e.modelName, e]));
     const knowledge = (query: string) =>
-      withTenant(db, { workspaceIds: [ref.workspaceId] }, (tx) =>
-        searchKnowledge(tx, ref.workspaceId, query),
+      findKnowledge(
+        (fn) => withTenant(db, { workspaceIds: [ref.workspaceId] }, fn),
+        { cipher: options.cipher, embed: options.client.embed },
+        ref.workspaceId,
+        query,
       );
     const { store } = options;
     // one read for the turn, the tool's and the check's (119-store-product-search criterion 6)

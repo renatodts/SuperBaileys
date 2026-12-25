@@ -1,19 +1,32 @@
-import { ERR_PAGE_BLOCKED, ERR_PAGE_TYPE, readPage, type WebOptions } from '@superbaileys/ai';
 import {
+  type AiClient,
+  AiError,
+  ERR_PAGE_BLOCKED,
+  ERR_PAGE_TYPE,
+  readPage,
+  type WebOptions,
+} from '@superbaileys/ai';
+import {
+  type AiConfig,
   CONTROL_CHARS,
   cleanExtracted,
   createDocument,
   deleteDocument,
   derivedTitle,
   getDocument,
+  getKnowledgeSearch,
   InboxError,
+  knowledgeSearchToTry,
   listDocuments,
   pageToRefresh,
+  putKnowledgeSearch,
   refreshDocument,
   type Tx,
   updateDocument,
 } from '@superbaileys/db';
+import { hintKbIndex } from '@superbaileys/shared';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import { actorOf } from './ai-routes.js';
 import { PDF_MAX_BYTES, type PdfOptions, pdfText } from './pdf-text.js';
@@ -31,6 +44,10 @@ export interface KbRouteContext {
   /** The page reader's options: the guard keeps an empty private list (criterion 19). */
   web: WebOptions;
   log: FastifyBaseLogger;
+  redis: Redis;
+  queuePrefix?: string | undefined;
+  /** What a new choice of the search by meaning is tried with (AD-152). */
+  ai?: { cfg: AiConfig; client: AiClient };
   pdf?: PdfOptions;
 }
 
@@ -38,6 +55,8 @@ export interface KbRouteContext {
 export const KB_JSON_MAX_BYTES = 1024 * 1024;
 /** What a page read may return before the 200,000 cut (its HTML is capped at 1 MB). */
 const PAGE_TEXT_READ = 1024 * 1024;
+/** How long a new choice of the search waits for its provider. */
+const TRY_TIMEOUT_MS = 15_000;
 /** A PDF with less text than this is a scan (criterion 17). */
 export const PDF_MIN_TEXT = 20;
 
@@ -62,6 +81,9 @@ const pageBody = z
   .strict();
 const patchBody = z
   .object({ title: z.string().max(1000).optional(), content: z.string().optional() })
+  .strict();
+const searchBody = z
+  .object({ connectionId: z.string().uuid().nullable(), model: z.string().max(1000) })
   .strict();
 const pdfQuery = z.object({
   workspaceId: z.string().uuid(),
@@ -96,6 +118,50 @@ async function readPageText(raw: string, web: WebOptions) {
 
 export function registerKbRoutes(app: FastifyInstance, c: KbRouteContext): void {
   const { authed, scoped, idParam } = c;
+  /** What was saved is prepared now; if this fails, at the next minute's sweep. */
+  const indexSoon = () =>
+    hintKbIndex(c.redis, c.queuePrefix ? { prefix: c.queuePrefix } : {}).catch((err) =>
+      c.log.warn({ err: (err as Error).name }, 'kb index hint failed'),
+    );
+
+  // The search by meaning (132-knowledge-by-meaning, AD-152)
+  app.get(
+    '/workspaces/:id/knowledge-search',
+    authed(async (req, _reply, auth) =>
+      scoped(auth, (tx) => getKnowledgeSearch(tx, actorOf(auth), idParam(req))),
+    ),
+  );
+
+  app.put(
+    '/workspaces/:id/knowledge-search',
+    authed(async (req, _reply, auth) => {
+      const id = idParam(req);
+      const a = actorOf(auth);
+      const body = parse(searchBody, req.body);
+      if (body.connectionId) {
+        const { ai } = c;
+        if (!ai) throw new InboxError(404, 'not_found');
+        const tried = await scoped(auth, (tx) => knowledgeSearchToTry(tx, a, ai.cfg, id, body));
+        try {
+          if (tried) {
+            await ai.client.embed(tried.conn, {
+              model: tried.model,
+              input: ['ok'],
+              timeoutMs: TRY_TIMEOUT_MS,
+            });
+          }
+        } catch (err) {
+          if (!(err instanceof AiError)) throw err;
+          throw new InboxError(400, err.code, {
+            ...(err.providerMessage ? { message: err.providerMessage } : {}),
+          });
+        }
+      }
+      const saved = await scoped(auth, (tx) => putKnowledgeSearch(tx, a, id, body));
+      if (saved.connectionId) await indexSoon();
+      return saved;
+    }),
+  );
 
   app.get(
     '/kb/documents',
@@ -128,7 +194,9 @@ export function registerKbRoutes(app: FastifyInstance, c: KbRouteContext): void 
       const url = await scoped(auth, (tx) => pageToRefresh(tx, a, id));
       // criterion 20: a failed read throws here, before anything is written
       const read = await readPageText(url, c.web);
-      return scoped(auth, (tx) => refreshDocument(tx, a, id, read));
+      const doc = await scoped(auth, (tx) => refreshDocument(tx, a, id, read));
+      await indexSoon();
+      return doc;
     }),
   );
 
@@ -151,6 +219,7 @@ export function registerKbRoutes(app: FastifyInstance, c: KbRouteContext): void 
           url: read.url,
         }),
       );
+      await indexSoon();
       return reply.code(201).send(created);
     }),
   );
@@ -170,6 +239,7 @@ export function registerKbRoutes(app: FastifyInstance, c: KbRouteContext): void 
             content: body.content,
           }),
         );
+        await indexSoon();
         return reply.code(201).send(created);
       }),
     );
@@ -183,7 +253,9 @@ export function registerKbRoutes(app: FastifyInstance, c: KbRouteContext): void 
           ...(body.title !== undefined ? { title: body.title } : {}),
           ...(body.content !== undefined ? { content: body.content } : {}),
         };
-        return scoped(auth, (tx) => updateDocument(tx, actorOf(auth), id, patch));
+        const doc = await scoped(auth, (tx) => updateDocument(tx, actorOf(auth), id, patch));
+        await indexSoon();
+        return doc;
       }),
     );
   });
@@ -236,6 +308,7 @@ export function registerKbRoutes(app: FastifyInstance, c: KbRouteContext): void 
             fileName: q.fileName.replace(CONTROL_ALL, '').trim() || 'documento.pdf',
           }),
         );
+        await indexSoon();
         return reply.code(201).send(created);
       }),
     );

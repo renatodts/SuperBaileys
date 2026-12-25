@@ -10,12 +10,14 @@ import {
   modelNotFound,
   normalizeBaseUrl,
   PRESET_IDS,
+  parseEmbeddings,
   parsePrivateHosts,
   presetBaseUrlOk,
   presetOf,
   redactProviderMessage,
   requestHeaders,
   transcribeForm,
+  workersAiError,
   workersAiModelOk,
 } from '../src/index.js';
 import { type FakeProvider, startFakeProvider } from './fake-provider.js';
@@ -750,5 +752,37 @@ describe('Cloudflare Workers AI preset (42-cloudflare-preset criteria 1-6)', () 
 
   it('other presets keep the OpenAI multipart wire (criterion 6)', () => {
     expect(transcribeForm(req, presetOf('groq')).get('response_format')).toBe('json');
+  });
+});
+
+describe('embeddings (132-knowledge-by-meaning)', () => {
+  const input = ['a', 'b'];
+  it('gives one vector for each text, in order, and refuses anything else', () => {
+    const at = (index: number, embedding: unknown) => ({ index, embedding });
+    expect(
+      parseEmbeddings({ data: [at(1, [3, 4]), at(0, [1, 2])], usage: { prompt_tokens: 7 } }, input),
+    ).toEqual({
+      vectors: [
+        [1, 2],
+        [3, 4],
+      ],
+      tokens: 7,
+    });
+    for (const data of [
+      null,
+      [at(0, [1, 2])],
+      [at(0, [1, 2]), at(1, [1])],
+      [at(0, [1, 2]), at(1, ['x', 'y'])],
+      [at(0, [1, 2]), at(1, [0, 0])],
+      [at(0, [1, 2]), at(1, [1, 2]), at(2, [1, 2])],
+    ]) {
+      expect(() => parseEmbeddings({ data }, input)).toThrow('ai_bad_response');
+    }
+  });
+
+  it("knows Cloudflare's spent quota in both of its shapes", () => {
+    for (const body of [{ errors: [{ code: 3036 }] }, { error: { code: '3036' } }]) {
+      expect(workersAiError(429, JSON.stringify(body))?.code).toBe('ai_quota_exhausted');
+    }
   });
 });

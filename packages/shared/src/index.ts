@@ -1,6 +1,7 @@
 export * from './bot.js';
 export * from './flow-reads.js';
 export * from './inbox-distribute.js';
+export * from './kb-index.js';
 export * from './legacy-names.js';
 export * from './media.js';
 export * from './number-removal.js';

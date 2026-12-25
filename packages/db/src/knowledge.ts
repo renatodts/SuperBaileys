@@ -1,23 +1,26 @@
-import { and, asc, count, desc, eq, ne, sql, sum } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNotNull, lt, ne, sql, sum } from 'drizzle-orm';
 import { audit } from './accounts.js';
 import type { AiActor } from './ai.js';
 import type { Tx } from './client.js';
 import { CONTROL_CHARS } from './contacts.js';
 import { InboxError } from './inbox.js';
+import { CHUNKER_VERSION, chunkText } from './knowledge-chunks.js';
+import { byMeaning } from './knowledge-vectors.js';
 import { kbChunks, kbDocuments, users, workspaces } from './schema.js';
 
 // Knowledge base of AI agents (36-knowledge-base, AD-053): a workspace's documents, split into
-// passages searched by the `search_knowledge` tool with Postgres full-text search. Every rule that
-// changes what a user or the model sees (cleaning, limits, chunking, the search form of a text,
-// ranking, the result text) lives here, where the db tests reach it.
+// passages (`knowledge-chunks.ts`) searched by the `search_knowledge` tool with Postgres full-text search,
+// joined with the search by meaning where a workspace has it on (`knowledge-search.ts`, AD-152). Every rule
+// that changes what a user or the model sees (cleaning, limits, the search form of a text, ranking, the
+// result text) lives here, where the db tests reach it.
 
 export const KB_TITLE_MAX = 120;
 export const KB_CONTENT_MAX = 200_000;
 export const KB_DOCUMENTS_MAX = 200;
 export const KB_CHARS_MAX = 2_000_000;
-export const CHUNK_MAX = 1200;
-export const CHUNK_OVERLAP = 150;
-export const SEARCH_RESULTS = 5;
+/** Passages of a search, and what they may add up to: under `TOOL_RESULT_MAX` with their titles. */
+export const SEARCH_RESULTS = 10;
+export const SEARCH_CHARS = 6000;
 export const QUERY_WORDS_MAX = 12;
 /** Titles named in the tool's description (criterion 8). */
 export const TITLES_IN_SPEC = 20;
@@ -121,55 +124,6 @@ export function derivedTitle(raw: string, fallback: string): string {
         .join('')
         .trim()
     : t;
-}
-
-// ------------------------------------------------------------------ chunks (criterion 5)
-
-function cutPoint(window: string, final: boolean): number {
-  if (final) return window.length;
-  const min = Math.floor(window.length * 0.4);
-  const paragraph = window.lastIndexOf('\n\n');
-  if (paragraph >= min) return paragraph;
-  let sentence = -1;
-  for (const m of window.matchAll(/[.!?…](?=\s)|\n/g)) {
-    if (m.index !== undefined) sentence = m.index + (m[0] === '\n' ? 0 : 1);
-  }
-  if (sentence >= min) return sentence;
-  const space = window.lastIndexOf(' ');
-  if (space >= min) return space;
-  return window.length;
-}
-
-/** The end of a chunk, up to 150 characters, starting at a word (criterion 5). */
-function overlapOf(chunk: string): string {
-  if (chunk.length <= CHUNK_OVERLAP) return '';
-  const tail = chunk.slice(-CHUNK_OVERLAP);
-  const space = tail.search(/\s/);
-  if (space < 0) return '';
-  return tail.slice(space).trim();
-}
-
-/**
- * Splits a text into passages of at most 1,200 characters, cut at a blank line, else a sentence
- * end, else a space; each passage after the first starts with up to 150 characters of the end of
- * the previous one.
- */
-export function chunkText(text: string): string[] {
-  const out: string[] = [];
-  let rest = text.trim();
-  let prefix = '';
-  while (rest.length > 0) {
-    const room = CHUNK_MAX - (prefix ? prefix.length + 1 : 0);
-    const final = rest.length <= room;
-    const at = cutPoint(rest.slice(0, room), final);
-    const body = rest.slice(0, at).trim();
-    rest = rest.slice(at).trim();
-    if (!body) continue;
-    const chunk = prefix ? `${prefix}\n${body}` : body;
-    out.push(chunk);
-    prefix = rest.length > 0 ? overlapOf(body) : '';
-  }
-  return out;
 }
 
 // ------------------------------------------------------------------ search form (criterion 9)
@@ -360,26 +314,88 @@ async function freeTitle(tx: Tx, workspaceId: string, base: string): Promise<str
   throw new InboxError(409, 'title_taken');
 }
 
+/**
+ * Splits the text and stores its passages, each in the row of its position. A vector stays with its text
+ * while the title is the same, because both were sent to make it.
+ */
 async function writeChunks(
   tx: Tx,
-  doc: { id: string; workspaceId: string },
+  doc: { id: string; workspaceId: string; title?: string },
   title: string,
   content: string,
 ): Promise<number> {
-  await tx.delete(kbChunks).where(eq(kbChunks.documentId, doc.id));
+  const old =
+    doc.title === title
+      ? await tx
+          .select({
+            text: kbChunks.text,
+            embedding: kbChunks.embedding,
+            embeddingSpace: kbChunks.embeddingSpace,
+          })
+          .from(kbChunks)
+          .where(and(eq(kbChunks.documentId, doc.id), isNotNull(kbChunks.embeddingSpace)))
+      : [];
+  const made = new Map(old.map((c) => [c.text, c]));
   const parts = chunkText(content);
   for (let i = 0; i < parts.length; i += 100) {
-    await tx.insert(kbChunks).values(
-      parts.slice(i, i + 100).map((text, k) => ({
-        workspaceId: doc.workspaceId,
-        documentId: doc.id,
-        position: i + k,
-        text,
-        tsv: tsvOf(title, text),
-      })),
-    );
+    await tx
+      .insert(kbChunks)
+      .values(
+        parts.slice(i, i + 100).map((text, k) => ({
+          workspaceId: doc.workspaceId,
+          documentId: doc.id,
+          position: i + k,
+          text,
+          tsv: tsvOf(title, text),
+          chunker: CHUNKER_VERSION,
+          embedding: made.get(text)?.embedding ?? null,
+          embeddingSpace: made.get(text)?.embeddingSpace ?? null,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [kbChunks.documentId, kbChunks.position],
+        set: {
+          text: sql`excluded.text`,
+          tsv: sql`excluded.tsv`,
+          chunker: sql`excluded.chunker`,
+          embedding: sql`excluded.embedding`,
+          embeddingSpace: sql`excluded.embedding_space`,
+        },
+      });
   }
+  await tx
+    .delete(kbChunks)
+    .where(and(eq(kbChunks.documentId, doc.id), gte(kbChunks.position, parts.length)));
   return parts.length;
+}
+
+/**
+ * Splits again one document of older rules (132 criterion 4), with the locks of an edit; its text, date and
+ * author stay. Returns whether there was one.
+ */
+export async function splitOldDocument(tx: Tx, workspaceId: string): Promise<boolean> {
+  const oldOnes = and(eq(kbChunks.workspaceId, workspaceId), lt(kbChunks.chunker, CHUNKER_VERSION));
+  const [any] = await tx.select({ id: kbChunks.id }).from(kbChunks).where(oldOnes).limit(1);
+  if (!any) return false;
+  await lockWorkspace(tx, workspaceId);
+  const [next] = await tx
+    .select({ id: kbChunks.documentId })
+    .from(kbChunks)
+    .where(oldOnes)
+    .orderBy(kbChunks.documentId)
+    .limit(1);
+  if (!next) return false;
+  const [doc] = await tx
+    .select()
+    .from(kbDocuments)
+    .where(eq(kbDocuments.id, next.id))
+    .for('update');
+  if (!doc) return false;
+  const chunks = await writeChunks(tx, doc, doc.title, doc.content);
+  if (chunks !== doc.chunks) {
+    await tx.update(kbDocuments).set({ chunks }).where(eq(kbDocuments.id, doc.id));
+  }
+  return true;
 }
 
 export interface NewDocument {
@@ -571,22 +587,86 @@ export async function knowledgeTitles(tx: Tx, workspaceId: string): Promise<stri
   return rows.map((r) => r.title);
 }
 
+/** Positions counted in a list before they are joined (reciprocal rank), and what the words weigh. */
+const RANK_FROM = 5;
+const WORDS_WEIGHT = 0.15;
+const LIST_MAX = 20;
+/** The first ones by words are always there: a code, or a passage that has no vector yet. */
+const WORDS_KEPT = 2;
+export const CLOSEST_NOTE =
+  '(Estes são os trechos mais próximos da pergunta, e podem não ter a resposta. Se nenhum responder, diga que não tem essa informação.)';
+
+/** Joins the two lists, best first (measured: 132-knowledge-by-meaning, "What was measured"). */
+export function joinRanks(words: readonly string[], meaning: readonly string[]): string[] {
+  if (meaning.length === 0) return words.slice(0, SEARCH_RESULTS);
+  const score = new Map<string, number>();
+  const add = (list: readonly string[], weight: number) =>
+    list.forEach((id, i) => {
+      score.set(id, (score.get(id) ?? 0) + weight / (RANK_FROM + i));
+    });
+  add(meaning, 1);
+  add(words, WORDS_WEIGHT);
+  const all = [...score].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  const kept = words.slice(0, WORDS_KEPT);
+  const best = all.slice(0, WORDS_KEPT);
+  const rest = all.slice(WORDS_KEPT);
+  // right after the best ones, so that the limit of characters never leaves them out
+  return [...new Set([...best, ...kept, ...rest])].slice(0, SEARCH_RESULTS);
+}
+
+/** Passages with any of the words, best first: a word that few passages have, as a code, weighs more. */
+async function wordRanks(tx: Tx, workspaceId: string, words: string[]): Promise<string[]> {
+  if (words.length === 0) return [];
+  const rows = await tx.execute<{ id: string }>(sql`
+    with mine as materialized (
+      select id, document_id, position, tsv from kb_chunks where workspace_id = ${workspaceId}
+    ), words as (
+      select q, (select count(*) from mine where tsv @@ q) as n
+      from (select to_tsquery('portuguese', w) as q from unnest(${sql.param(words)}::text[]) w) x
+      where numnode(q) > 0
+    )
+    select m.id from mine m
+      join words w on m.tsv @@ w.q
+      join kb_documents d on d.id = m.document_id
+    group by m.id, m.position, d.title
+    order by sum(ts_rank_cd(m.tsv, w.q) * ln(1 + (select count(*) from mine)::float / w.n)) desc,
+      lower(d.title), m.position
+    limit ${LIST_MAX}`);
+  return rows.map((r) => r.id);
+}
+
 /**
- * `search_knowledge` (criteria 9, 12): the workspace's 5 best passages for the query, as the model
- * reads them. Read only; the query is never stored or logged.
+ * `search_knowledge` (criteria 9, 12; 132 criteria 5, 13): the workspace's best passages for the query, as
+ * the model reads them. Read only; the query is never stored or logged.
  */
-export async function searchKnowledge(tx: Tx, workspaceId: string, query: string): Promise<string> {
-  const words = queryWords(query);
-  if (words.length === 0) return NO_PASSAGE;
-  const q = sql`to_tsquery('portuguese', ${words.join(' | ')})`;
-  const rank = sql<number>`ts_rank_cd(${kbChunks.tsv}, ${q})`;
+export async function searchKnowledge(
+  tx: Tx,
+  workspaceId: string,
+  query: string,
+  meaning?: { space: string; vector: Buffer },
+): Promise<string> {
+  const byWords = await wordRanks(tx, workspaceId, queryWords(query));
+  const near = meaning
+    ? await byMeaning(tx, workspaceId, meaning.space, meaning.vector, LIST_MAX)
+    : [];
+  const ids = joinRanks(byWords, near);
+  if (ids.length === 0) return NO_PASSAGE;
   const rows = await tx
-    .select({ title: kbDocuments.title, text: kbChunks.text })
+    .select({ id: kbChunks.id, title: kbDocuments.title, text: kbChunks.text })
     .from(kbChunks)
     .innerJoin(kbDocuments, eq(kbDocuments.id, kbChunks.documentId))
-    .where(and(eq(kbChunks.workspaceId, workspaceId), sql`${kbChunks.tsv} @@ ${q}`))
-    .orderBy(desc(rank), sql`lower(${kbDocuments.title})`, asc(kbChunks.position))
-    .limit(SEARCH_RESULTS);
-  if (rows.length === 0) return NO_PASSAGE;
-  return rows.map((r, i) => `Trecho ${i + 1} - ${r.title}:\n${r.text}`).join('\n\n');
+    .where(and(eq(kbChunks.workspaceId, workspaceId), inArray(kbChunks.id, ids)));
+  const found = new Map(rows.map((r) => [r.id, r]));
+  const out: string[] = [];
+  let chars = 0;
+  for (const id of ids) {
+    const r = found.get(id);
+    if (!r) continue;
+    chars += r.title.length + r.text.length;
+    if (out.length > 0 && chars > SEARCH_CHARS) break;
+    out.push(`Trecho ${out.length + 1} - ${r.title}:\n${r.text}`);
+  }
+  if (out.length === 0) return NO_PASSAGE;
+  if (near.length > 0) out.push(CLOSEST_NOTE);
+  return out.join('\n\n');
 }

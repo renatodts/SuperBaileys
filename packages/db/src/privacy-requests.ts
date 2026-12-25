@@ -16,6 +16,7 @@ import {
   aiTranscription,
   botAgents,
   contacts,
+  kbSearch,
   mcpServers,
   privacyRequests,
   stores,
@@ -320,7 +321,7 @@ export async function fulfil(
 // ---------------------------------------------------------------- who receives data (criterion 27)
 
 export interface Recipient {
-  kind: 'ai' | 'transcription' | 'web_search' | 'web_page' | 'mcp' | 'http' | 'store';
+  kind: 'ai' | 'transcription' | 'knowledge' | 'web_search' | 'web_page' | 'mcp' | 'http' | 'store';
   /** The name the workspace gave it; empty when it has none. */
   name: string;
   /** Null when the address is only known when it is called. */
@@ -367,6 +368,11 @@ export async function recipientsOf(tx: Tx, workspaceId: string): Promise<Recipie
     .from(aiTranscription)
     .innerJoin(aiConnections, eq(aiConnections.id, aiTranscription.connectionId))
     .where(and(eq(aiTranscription.workspaceId, workspaceId), eq(aiTranscription.enabled, true)));
+  const [search] = await tx
+    .select({ name: aiConnections.name, url: aiConnections.baseUrl })
+    .from(kbSearch)
+    .innerJoin(aiConnections, eq(aiConnections.id, kbSearch.connectionId))
+    .where(eq(kbSearch.workspaceId, workspaceId));
   const hidden = await readHidden(tx, workspaceId);
   const servers = await tx
     .select({
@@ -397,6 +403,10 @@ export async function recipientsOf(tx: Tx, workspaceId: string): Promise<Recipie
     ...agents.map((a) => ({ kind: 'ai' as const, name: a.name, host: hostOf(a.url) })),
     ...(voice
       ? [{ kind: 'transcription' as const, name: voice.name, host: hostOf(voice.url) }]
+      : []),
+    // what an agent asks may have what the customer wrote
+    ...(search
+      ? [{ kind: 'knowledge' as const, name: search.name, host: hostOf(search.url) }]
       : []),
     ...(offered.includes('search_web')
       ? [

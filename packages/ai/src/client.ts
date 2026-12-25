@@ -97,6 +97,19 @@ export interface TranscribeRequest {
   mimetype: string;
 }
 
+/** Texts for `/embeddings` (132-knowledge-by-meaning). */
+export interface EmbedRequest {
+  model: string;
+  input: string[];
+  timeoutMs?: number;
+}
+
+export interface EmbedResult {
+  /** One for each text, in its order. */
+  vectors: number[][];
+  tokens: number;
+}
+
 /** What a provider says about its models. */
 export interface ModelList {
   models: string[];
@@ -109,6 +122,7 @@ export interface AiClient {
   chat(conn: Connection, req: ChatRequest): Promise<ChatResult>;
   /** The text of an audio; `language` is never sent (`gpt-transcribe` refuses it). */
   transcribe(conn: Connection, req: TranscribeRequest): Promise<{ text: string }>;
+  embed(conn: Connection, req: EmbedRequest): Promise<EmbedResult>;
 }
 
 /** The multipart body of a transcription (exported for tests of criterion 4). */
@@ -342,6 +356,53 @@ export function createAiClient(opts: AiClientOptions): AiClient {
       if (typeof text !== 'string') throw new AiError('ai_bad_response');
       return { text };
     },
+
+    async embed(conn, req) {
+      const json = await call(
+        conn,
+        '/embeddings',
+        {
+          method: 'POST',
+          body: { model: req.model, input: wellFormedDeep(req.input) },
+          ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
+        },
+        presetOf(conn.preset).transcribeWire === 'workers-ai' ? workersAiError : modelNotFound,
+      );
+      return parseEmbeddings(json, req.input);
+    },
+  };
+}
+
+const EMBEDDING_NUMBERS_MAX = 8192;
+
+/** Refuses anything but one vector of the same size for each text. */
+export function parseEmbeddings(json: unknown, input: readonly string[]): EmbedResult {
+  const body = json as { data?: unknown; usage?: { prompt_tokens?: unknown } | null } | null;
+  const data = Array.isArray(body?.data) ? body.data : [];
+  const vectors: number[][] = [];
+  data.forEach((d: { index?: unknown; embedding?: unknown } | null, i) => {
+    const at = typeof d?.index === 'number' ? d.index : i;
+    const v = d?.embedding;
+    if (Array.isArray(v) && v.every((n) => Number.isFinite(n)) && v.some((n) => n !== 0)) {
+      vectors[at] = v as number[];
+    }
+  });
+  const size = vectors[0]?.length ?? 0;
+  if (
+    vectors.length !== input.length ||
+    size > EMBEDDING_NUMBERS_MAX ||
+    input.some((_, i) => vectors[i]?.length !== size)
+  ) {
+    throw new AiError('ai_bad_response');
+  }
+  const said = body?.usage?.prompt_tokens;
+  return {
+    vectors,
+    // some do not count: about 4 characters for each token
+    tokens:
+      typeof said === 'number' && Number.isFinite(said) && said > 0
+        ? Math.round(said)
+        : Math.ceil(input.reduce((n, t) => n + t.length, 0) / 4),
   };
 }
 
@@ -452,7 +513,9 @@ export function workersAiError(status: number, text: string): AiError | null {
   if (status === 404) return new AiError('ai_model_not_found');
   let code: unknown;
   try {
-    code = (JSON.parse(text) as { errors?: { code?: unknown }[] }).errors?.[0]?.code;
+    const j = JSON.parse(text) as { errors?: { code?: unknown }[]; error?: { code?: unknown } };
+    // its OpenAI-compatible routes answer with OpenAI's shape
+    code = j.errors?.[0]?.code ?? Number(j.error?.code);
   } catch {
     return null;
   }

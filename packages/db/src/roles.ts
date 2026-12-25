@@ -66,6 +66,7 @@ export async function ensureAppRole(ownerUrl: string, password: string): Promise
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION store_for_call(uuid) TO ${APP_ROLE}`);
       // Workspaces whose tags the daily job compares (64-tag-suggestions): ids only.
       await tx.unsafe(`GRANT EXECUTE ON FUNCTION workspaces_with_tags() TO ${APP_ROLE}`);
+      await tx.unsafe(`GRANT EXECUTE ON FUNCTION workspaces_to_index(integer) TO ${APP_ROLE}`);
       // 125-inbox-search: ids of the messages found, of the workspaces of the request only
       await tx.unsafe(
         `GRANT EXECUTE ON FUNCTION search_messages(text, timestamptz, uuid, integer) TO ${APP_ROLE}`,
