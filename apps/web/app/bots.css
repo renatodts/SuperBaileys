@@ -97,6 +97,10 @@
   padding: 20px 22px 22px;
   margin-block: 18px;
 }
+/* the knowledge base search: its help, fields and state each have room */
+.kb-search > * + * {
+  margin-top: 14px;
+}
 .hours {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));

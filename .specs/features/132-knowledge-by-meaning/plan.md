@@ -22,13 +22,13 @@ A workspace that picks none keeps the word search, over passages that are each a
 
 The corpus above; two small open models run locally, because bge-m3 cannot be downloaded in the sandbox. Questions with the right passage among the first 5, 8, 10:
 
-| Search                                     | 5  | 8  | 10 |
-| ------------------------------------------ | -- | -- | -- |
-| words, split of today                      | 33 |    |    |
-| words, split by subject                    | 30 | 31 | 32 |
-| meaning, split by subject (embeddinggemma) | 54 |    | 56 |
-| both joined, split by subject (the same)   | 54 | 56 | 56 |
-| both joined (qwen3-embedding 0.6B)         | 52 |    |    |
+| Search                                     | 5   | 8   | 10  |
+| ------------------------------------------ | --- | --- | --- |
+| words, split of today                      | 33  |     |     |
+| words, split by subject                    | 30  | 31  | 32  |
+| meaning, split by subject (embeddinggemma) | 54  |     | 56  |
+| both joined, split by subject (the same)   | 54  | 56  | 56  |
+| both joined (qwen3-embedding 0.6B)         | 52  |     |     |
 
 - Vectors rounded to 8 bits give the same result as whole ones, in a quarter of the space.
 - No lowest similarity separates a question that has an answer from one that has none (0.41 to 0.52 against hits from 0.37), so none is used.
@@ -38,15 +38,15 @@ The corpus above; two small open models run locally, because bge-m3 cannot be do
 
 ## Must never
 
-| Must never                                                    | Mechanism                                                                                                                                              | Criterion |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
-| A passage of another workspace is found                       | every read is inside `withTenant` and filters by workspace; RLS on the setting, `kb_chunks` as today                                                   | 17        |
-| The customer waits or gets no answer because the provider fails | the question has 4 s, outside any transaction; any failure falls back to the word search, and a failure pauses the next tries                          | 14, 15    |
-| Text leaves the installation without the admin's choice       | off until an admin picks a connection; the list of who receives data names it                                                                          | 7, 11     |
-| Passages of one model are compared with another's             | each vector carries the `space` of the setting that made it, new when connection, its address or model changes                                                  | 9         |
-| An edit is answered with the vector of the old text           | a vector is stored only if the passage's text and the document's title are still those that were sent                                                    | 8         |
-| Indexing silences a bot                                       | tokens of `embed` stay out of the sum that the bot's limit reads, and have the same limit for themselves; the shared Cloudflare quota is told on the screen | 10        |
-| Texts or questions end in a log                               | logs have ids, codes and counts only                                                                                                                    | 12        |
+| Must never                                                      | Mechanism                                                                                                                                                   | Criterion |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| A passage of another workspace is found                         | every read is inside `withTenant` and filters by workspace; RLS on the setting, `kb_chunks` as today                                                        | 17        |
+| The customer waits or gets no answer because the provider fails | the question has 4 s, outside any transaction; any failure falls back to the word search, and a failure pauses the next tries                               | 14, 15    |
+| Text leaves the installation without the admin's choice         | off until an admin picks a connection; the list of who receives data names it                                                                               | 7, 11     |
+| Passages of one model are compared with another's               | each vector carries the `space` of the setting that made it, new when connection, its address or model changes                                              | 9         |
+| An edit is answered with the vector of the old text             | a vector is stored only if the passage's text and the document's title are still those that were sent                                                       | 8         |
+| Indexing silences a bot                                         | tokens of `embed` stay out of the sum that the bot's limit reads, and have the same limit for themselves; the shared Cloudflare quota is told on the screen | 10        |
+| Texts or questions end in a log                                 | logs have ids, codes and counts only                                                                                                                        | 12        |
 
 ## Shape
 
@@ -135,17 +135,17 @@ S1 (1 to 5), S2 (6 to 12), S3 (13 to 17), S4 (18, 19), which waits for 131's scr
 
 ## Side effects
 
-| Item             | Applies? | Where                                                                                                 |
-| ---------------- | -------- | ----------------------------------------------------------------------------------------------------- |
-| Audit sentence   | yes      | the setting's changes                                                                                 |
-| Tenant isolation | yes      | 6, 17; `findRlsGaps`                                                                                  |
-| Migration        | yes      | additive; `pnpm compat:check`; the version before keeps writing passages, which are then split again |
-| Update test      | yes      | `update-fill.mjs` invents passages that are not of their document: the old version saves a real document of one passage instead, which must stay as it is|
-| Queue            | yes      | `kb-index`, in `docs/architecture.md`                                                                 |
-| Contact data     | yes      | 11: the question the agent asks may have what the customer wrote                                     |
-| Logs             | yes      | 12                                                                                                    |
-| Paid service     | no       | Cloudflare's free daily quota, shared with the transcription; the workspace's own connection         |
-| Docs, decisions  | yes      | user guide, architecture, privacy, `AGENTS.md` files, CHANGELOG; a new AD that amends AD-053         |
+| Item             | Applies? | Where                                                                                                                                                     |
+| ---------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Audit sentence   | yes      | the setting's changes                                                                                                                                     |
+| Tenant isolation | yes      | 6, 17; `findRlsGaps`                                                                                                                                      |
+| Migration        | yes      | additive; `pnpm compat:check`; the version before keeps writing passages, which are then split again                                                      |
+| Update test      | yes      | `update-fill.mjs` invents passages that are not of their document: the old version saves a real document of one passage instead, which must stay as it is |
+| Queue            | yes      | `kb-index`, in `docs/architecture.md`                                                                                                                     |
+| Contact data     | yes      | 11: the question the agent asks may have what the customer wrote                                                                                          |
+| Logs             | yes      | 12                                                                                                                                                        |
+| Paid service     | no       | Cloudflare's free daily quota, shared with the transcription; the workspace's own connection                                                              |
+| Docs, decisions  | yes      | user guide, architecture, privacy, `AGENTS.md` files, CHANGELOG; a new AD that amends AD-053                                                              |
 
 ## Out of scope
 

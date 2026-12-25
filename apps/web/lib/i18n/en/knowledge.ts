@@ -67,7 +67,7 @@ export const knowledge = {
   improveTheSearch: 'Improve the search with AI',
   agentsSearchByWords: 'Agents are searching by words.',
   searchQuotaEnded:
-    "Today's free quota ended. It continues by itself at {time}. Until then, agents search by words.",
+    "Today's free quota ended. It continues by itself on {time}. Until then, agents search by words.",
   searchLimitReached: "The connection's monthly limit was reached.",
   raiseTheLimit: 'Change the limit',
   platformRaisesTheLimit: "The platform's administrator can raise it.",

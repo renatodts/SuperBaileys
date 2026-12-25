@@ -16,6 +16,7 @@ import { FieldBones } from '../skeletons';
 import { ErrorLine, Hint } from '../ui';
 import { Icon } from '../visual';
 
+const BOX = 'bot-box kb-search';
 const REFRESH_MS = 5000;
 
 /** Settings › AI connections › Knowledge base search (132-knowledge-by-meaning criteria 18, 19). */
@@ -88,7 +89,7 @@ export function KnowledgeSearch({ workspaceId }: { workspaceId: string }) {
   if (failed) return <ErrorLine error={tr('knowledge.couldntLoadTheSearch')} />;
   if (!connections || !setting) {
     return (
-      <section className="bot-box">
+      <section className={BOX}>
         <Skeleton>
           <p className="muted">
             <Bone w="70%" />
@@ -105,10 +106,10 @@ export function KnowledgeSearch({ workspaceId }: { workspaceId: string }) {
   }
   if (connections.length === 0) {
     return (
-      <section className="bot-box" aria-label={label}>
+      <section className={BOX} aria-label={label}>
         <p className="empty">
           <Icon name="spark" size={28} />
-          <strong>{tr('transcription.noAiConnectionsYet')}</strong>
+          <strong>{tr('connections.noAiConnectionsYet')}</strong>
           <span className="muted">{tr('knowledge.searchHelp')}</span>
           <a href={aiConnectionsHref(workspaceId)}>{tr('transcription.addConnection')}</a>
         </p>
@@ -118,7 +119,7 @@ export function KnowledgeSearch({ workspaceId }: { workspaceId: string }) {
   const offers = (c: ConnectionChoice) => c.embeddingModel !== null;
   const chosen = connections.find((c) => c.id === draft.connectionId);
   return (
-    <section className="bot-box" aria-label={label}>
+    <section className={BOX} aria-label={label}>
       <p className="muted">{tr('knowledge.searchHelp')}</p>
       <Fields>
         <label>

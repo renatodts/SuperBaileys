@@ -71,7 +71,7 @@ export const knowledge: Record<keyof typeof en, string> = {
   improveTheSearch: 'Melhorar a busca com IA',
   agentsSearchByWords: 'Os agentes estão buscando por palavras.',
   searchQuotaEnded:
-    'A cota grátis de hoje acabou. Continua sozinha às {time}. Até lá, os agentes buscam por palavras.',
+    'A cota grátis de hoje acabou. Continua sozinha em {time}. Até lá, os agentes buscam por palavras.',
   searchLimitReached: 'O limite do mês desta conexão foi atingido.',
   raiseTheLimit: 'Mudar o limite',
   platformRaisesTheLimit: 'Quem administra a plataforma pode aumentar.',

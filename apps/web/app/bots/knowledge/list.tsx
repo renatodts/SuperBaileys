@@ -36,9 +36,9 @@ const errorOf = (tr: Translate, err: unknown) =>
   err instanceof ApiError ? kbErrorText(tr, err.code, err.status) : kbErrorText(tr, undefined);
 
 /** "Bots › Knowledge base" (36-knowledge-base criteria 1, 2, 6, 7, 16, 19, 20). */
-export function KnowledgeList({ me }: { me: Me }) {
+export function KnowledgeList({ me, wanted }: { me: Me; wanted?: string }) {
   const tr = useT();
-  const workspace = useBotWorkspace(me);
+  const workspace = useBotWorkspace(me, wanted);
   const workspaceId = workspace.id;
   const [list, setList] = useState<KbList | null>(null);
   const [failed, setFailed] = useState(false);

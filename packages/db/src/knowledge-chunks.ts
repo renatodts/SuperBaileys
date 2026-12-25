@@ -75,7 +75,7 @@ function opensSubject(line: string, alone: boolean): boolean {
   if (s.length <= QUESTION_MAX && /\?["”')*_]*$/.test(s) && !/^[-•·–]\s/.test(s)) return true;
   if (s.length > TITLE_MAX) return false;
   if (/[.,;!…]$/.test(s)) return false;
-  // "TROCAS E DEVOLUÇÕES": capitals only, with a word of 3 letters or more and no price or number
+  // a line in capitals only, with a word of 3 letters or more and no price or number
   if (/\p{Lu}{3}/u.test(s) && !/\p{Ll}/u.test(s) && !/\d/.test(s)) return true;
   if (!alone || /^[-*•·–]\s/.test(s) || /R\$|\d{2}/.test(s)) return false;
   return /\p{L}{2}/u.test(s);

@@ -28,7 +28,7 @@ describe('the state of the search', () => {
     expect(state({ error: 'budget_exhausted' }).kind).toBe('limit');
     const text = (error: string, retryAt: string | null = null) =>
       (state({ error, retryAt }) as { text: string }).text;
-    expect(text('ai_quota_exhausted', '2026-12-26T00:05:00Z')).toMatch(/continues by itself at/);
+    expect(text('ai_quota_exhausted', '2026-12-26T00:05:00Z')).toMatch(/continues by itself on/);
     expect(text('ai_auth')).toMatch(/Check the API key.* by words\.$/);
     expect(text('ai_timeout')).toMatch(/keep trying\. Agents are searching by words\.$/);
   });
