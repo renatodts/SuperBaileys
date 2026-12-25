@@ -190,7 +190,6 @@ export const ai = {
   noModelFound: 'No model found. You can use the name you typed.',
   modelsForConversations: 'For conversations',
   modelsForTranscription: 'For audio transcription',
-  modelsForKnowledge: 'For knowledge base search',
   otherModels: 'Other models',
   optionalSaveToSeeModels: 'Optional. Save the connection to see its models.',
   showModels: 'Show models',

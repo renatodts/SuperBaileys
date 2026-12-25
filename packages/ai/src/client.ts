@@ -115,6 +115,8 @@ export interface ModelList {
   models: string[];
   /** The ones it says accept images; null when it does not say (76-ai-vision criterion 11). */
   images: string[] | null;
+  /** The ones it says make embeddings, empty where it never says; null when it was asked and did not answer (AD-152). */
+  embeddings: string[] | null;
 }
 
 export interface AiClient {
@@ -178,6 +180,14 @@ const EMBEDDINGS_BODY_MAX = 10 * 1024 * 1024;
 const MODEL_INFO_TIMEOUT_MS = 10_000;
 
 const sorted = (names: string[]) => [...new Set(names)].sort((a, b) => a.localeCompare(b));
+
+const namesOf = (names: unknown[]) =>
+  sorted(names.filter((n): n is string => typeof n === 'string' && n.length > 0));
+
+interface LitellmModel {
+  model_name?: unknown;
+  model_info?: { supports_vision?: unknown; mode?: unknown } | null;
+}
 
 /** Whether an entry of `/models` says its model accepts images; undefined when it says nothing. */
 function entrySeesImages(entry: unknown): boolean | undefined {
@@ -276,34 +286,45 @@ export function createAiClient(opts: AiClientOptions): AiClient {
     return { text };
   }
 
-  /** LiteLLM says it in a route of its own; any other server there just does not say. */
-  async function litellmImages(conn: Connection): Promise<string[] | null> {
+  /** A route that only some servers have and that says more of their models: [] without it, null when it does not answer. */
+  async function saidIn(conn: Connection, path: string): Promise<unknown[] | null> {
     try {
       const json = await call(
         conn,
-        '/model/info',
+        path,
         { method: 'GET', timeoutMs: Math.min(opts.timeoutMs, MODEL_INFO_TIMEOUT_MS) },
         () => null,
       );
       const data = (json as { data?: unknown } | null)?.data;
-      if (!Array.isArray(data)) return null;
-      return imageModels(
+      return Array.isArray(data) ? data : [];
+    } catch (err) {
+      if (err instanceof AiError) return err.status === 404 || err.status === 405 ? [] : null;
+      throw err;
+    }
+  }
+
+  /** LiteLLM says what each model is for and accepts in a route of its own. */
+  async function litellmSays(conn: Connection): Promise<Omit<ModelList, 'models'>> {
+    const data = (await saidIn(conn, '/model/info')) as LitellmModel[] | null;
+    if (!data) return { images: null, embeddings: null };
+    return {
+      images: imageModels(
         data.map((m) => {
           const sees = m?.model_info?.supports_vision;
           return { name: m?.model_name, sees: typeof sees === 'boolean' ? sees : undefined };
         }),
-      );
-    } catch (err) {
-      if (err instanceof AiError) return null;
-      throw err;
-    }
+      ),
+      embeddings: namesOf(
+        data.filter((m) => m?.model_info?.mode === 'embedding').map((m) => m.model_name),
+      ),
+    };
   }
 
   return {
     async describeModels(conn) {
       if (presetOf(conn.preset).transcribeWire === 'workers-ai') {
         // Cloudflare lists an account's models outside the OpenAI-compatible base (AD-058)
-        const names: string[] = [];
+        const all: { name?: unknown; task?: { name?: unknown } | null }[] = [];
         // pages of 100 until a short page, at most 5 (the catalog has fewer than 500 models)
         for (let page = 1; page <= 5; page++) {
           const json = await call(
@@ -314,13 +335,16 @@ export function createAiClient(opts: AiClientOptions): AiClient {
           );
           const result = (json as { result?: unknown }).result;
           if (!Array.isArray(result)) throw new AiError('ai_bad_response');
-          for (const m of result) {
-            const n = m && typeof m === 'object' ? (m as { name?: unknown }).name : undefined;
-            if (typeof n === 'string' && n.length > 0) names.push(n);
-          }
+          all.push(...result.filter((m) => m && typeof m === 'object'));
           if (result.length < 100) break;
         }
-        return { models: sorted(names), images: null };
+        return {
+          models: namesOf(all.map((m) => m.name)),
+          images: null,
+          embeddings: namesOf(
+            all.filter((m) => m.task?.name === 'Text Embeddings').map((m) => m.name),
+          ),
+        };
       }
       const json = await call(conn, '/models', { method: 'GET' }, (status) =>
         status >= 400 && status < 500 && ![401, 403, 429].includes(status)
@@ -335,8 +359,15 @@ export function createAiClient(opts: AiClientOptions): AiClient {
         // Gemini lists `models/<name>`; its calls and our suggestions use the name (133-model-picker 12)
         .map((id) => (conn.preset === 'gemini' ? id.replace(/^models\//, '') : id));
       const said = imageModels(data.map((m) => ({ name: m?.id, sees: entrySeesImages(m) })));
+      if (conn.preset === 'openrouter') {
+        // it leaves them out of `/models`
+        const rows = (await saidIn(conn, '/embeddings/models')) as { id?: unknown }[] | null;
+        const embeddings = rows && namesOf(rows.map((m) => m?.id));
+        return { models: sorted([...ids, ...(embeddings ?? [])]), images: said, embeddings };
+      }
       const asks = conn.preset === 'litellm' || conn.preset === 'custom';
-      return { models: sorted(ids), images: said ?? (asks ? await litellmImages(conn) : null) };
+      const more = asks ? await litellmSays(conn) : { images: null, embeddings: [] };
+      return { models: sorted(ids), images: said ?? more.images, embeddings: more.embeddings };
     },
 
     async chat(conn, req) {

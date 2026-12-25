@@ -680,8 +680,9 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
 - **Knowledge base search** (**Settings › AI connections › Knowledge base search**) helps agents find the right answer when
   the customer uses other words than the document. It is off at first: the search is then by words alone, and nothing is sent to an AI
   provider to store or search documents. A workspace admin turns it on by picking a connection that offers embeddings (OpenAI, Google Gemini,
-  Mistral AI, Cloudflare Workers AI, LiteLLM or an OpenAI-compatible server; Anthropic and Groq do not) and a model, already
-  filled in for the first four. That provider then receives the documents and what the agent looks up. The documents are prepared in the
+  Mistral AI, Cloudflare Workers AI, OpenRouter, LiteLLM or an OpenAI-compatible server; Anthropic and Groq do not) and a model, already
+  filled in for the first four. The list has only the models that make embeddings: a model for conversations, such as the ones of a ChatGPT
+  login in LiteLLM, does not work here, and the page says when a connection has none. That provider then receives the documents and what the agent looks up. The documents are prepared in the
   background and the page shows how many are ready. If the provider fails, its free quota ends or the connection's monthly limit is
   reached, agents go on searching by words and the page says so. On Cloudflare the free daily quota is the same one that transcription uses.
 - **Store products.** When the workspace's [online store](#products-of-your-online-store) is on, an agent with the default tool **Search store products** looks

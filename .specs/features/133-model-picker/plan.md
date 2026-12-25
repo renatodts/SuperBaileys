@@ -58,9 +58,9 @@ Data: none, nothing stored changes. Landing: none, nothing here is one-way.
 
 ## Surface
 
-| Route                                  | In  | Out                                                                     | Status                  | Who                              |
-| -------------------------------------- | --- | ----------------------------------------------------------------------- | ----------------------- | -------------------------------- |
-| `GET /admin/ai/connections/:id/models` | -   | as `/ai-connections/:id/models`: `{ok, models, images}` or `{ok, code}` | 200, 401, 403, 404, 429 | super-admin, platform's own only |
+| Route                                  | In  | Out                                                                                 | Status                  | Who                              |
+| -------------------------------------- | --- | ----------------------------------------------------------------------------------- | ----------------------- | -------------------------------- |
+| `GET /admin/ai/connections/:id/models` | -   | as `/ai-connections/:id/models`: `{ok, models, images, embeddings}` or `{ok, code}` | 200, 401, 403, 404, 429 | super-admin, platform's own only |
 
 ## Criteria
 
@@ -102,7 +102,7 @@ Data: none, nothing stored changes. Landing: none, nothing here is one-way.
 ## Decisions, all approved
 
 1. Any text is accepted, with a note when it is not on the list, instead of a closed select.
-2. Models of other uses are shown last instead of hidden, because the use is a guess from the name.
+2. Models of other uses are shown last instead of hidden, because the use is a guess from the name. Amended for the knowledge base search, which lists only its own: [132](../132-knowledge-by-meaning/plan.md#after-delivery).
 3. A new connection has no list until it is saved.
 4. The builder's select stays as it is.
 

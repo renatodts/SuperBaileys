@@ -16,7 +16,10 @@ const NOT_TEXT = [
   ),
   /dall-e|stable-diffusion|gpt-image/,
 ];
-const EMBEDDING = [/embed/, /(^|[^a-z0-9])(bge|e5|gte|minilm)([^a-z0-9]|$)/];
+const EMBEDDING = [
+  /embed|sentence-transformers|paraphrase|mpnet/,
+  /(^|[^a-z0-9])(bge|e5|gte|minilm|voyage)([^a-z0-9]|$)/,
+];
 const AUDIO = [
   /whisper|transcri|voxtral|parakeet|canary/,
   word('asr|stt'),
@@ -33,20 +36,36 @@ export function modelUse(name: string): ModelUse | null {
   return is(NOT_TEXT) ? null : 'chat';
 }
 
-const heading = (tr: Translate, use: ModelUse) =>
-  tr(
-    use === 'chat'
-      ? 'ai.modelsForConversations'
-      : use === 'audio'
-        ? 'ai.modelsForTranscription'
-        : 'ai.modelsForKnowledge',
-  );
+export interface Listed {
+  models: readonly string[];
+  /** The ones the provider says make embeddings; null when it did not answer. */
+  embeddings: readonly string[] | null;
+}
 
-/** The models of this use first, the others under a heading of their own: a guess never hides one. */
-export function modelGroups(tr: Translate, models: readonly string[], use: ModelUse) {
+/** The same, but what the provider says of a model comes before its name. */
+const useIn = (list: Listed, name: string) =>
+  list.embeddings?.includes(name) ? 'embedding' : modelUse(name);
+
+export const modelsFor = (list: Listed, use: ModelUse) =>
+  list.models.filter((m) => useIn(list, m) === use);
+
+/** Whether the connection surely has none of this use: the provider answered, and the list is whole. */
+export const hasNone = (list: Listed, use: ModelUse) =>
+  list.embeddings !== null && list.models.length < LIST_CUT && modelsFor(list, use).length === 0;
+
+const heading = (tr: Translate, use: 'chat' | 'audio') =>
+  tr(use === 'chat' ? 'ai.modelsForConversations' : 'ai.modelsForTranscription');
+
+/**
+ * The models of this use first, the others under a heading of their own: a guess never hides one. Only the
+ * search of the knowledge base lists its own alone, because no other model works there (AD-152).
+ */
+export function modelGroups(tr: Translate, list: Listed, use: ModelUse) {
+  const options = modelsFor(list, use);
+  if (use === 'embedding') return [{ options }];
   return [
-    { label: heading(tr, use), options: models.filter((m) => modelUse(m) === use) },
-    { label: tr('ai.otherModels'), options: models.filter((m) => modelUse(m) !== use) },
+    { label: heading(tr, use), options },
+    { label: tr('ai.otherModels'), options: list.models.filter((m) => useIn(list, m) !== use) },
   ];
 }
 
@@ -58,9 +77,11 @@ export const sameModel = (a: string, b: string) => bare(a) === bare(b);
  * Whether the field says that the model is not on the list. Not for what providers take without
  * listing it: a variant (`x:free`), Ollama's `latest`, the short name of a dated model.
  */
-export function offTheList(model: string, models: readonly string[], use: ModelUse): boolean {
+export function offTheList(model: string, list: Listed, use: ModelUse): boolean {
   const name = bare(model.trim());
-  if (!name || models.length >= LIST_CUT || !models.some((m) => modelUse(m) === use)) return false;
+  const own = modelsFor(list, use);
+  if (!name || list.models.length >= LIST_CUT || own.length === 0) return false;
+  const models = use === 'embedding' ? own : list.models;
   const plain = name.replace(/:[^:/]+$/, '');
   const undated = `${name.replace(/-latest$/, '')}-`;
   return !models.map(bare).some((m) => {
