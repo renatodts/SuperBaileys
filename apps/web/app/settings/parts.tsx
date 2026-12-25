@@ -28,7 +28,7 @@ export interface SettingsView {
   setMe: (me: Me) => void;
   /** The workspace picked at the top; null for "All workspaces", and in a category with no workspace. */
   workspaceId: string | null;
-  /** Brand and domain: the default brand is picked, which is of no workspace. */
+  /** What is of the platform is picked, not a workspace: the default brand, the shared AI connections. */
   onDefault: boolean;
   /** Every workspace the person manages, archived ones too; null until read (People only). */
   workspaces: Workspace[] | null;

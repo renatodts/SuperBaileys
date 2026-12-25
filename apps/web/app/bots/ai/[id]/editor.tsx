@@ -16,9 +16,10 @@ import {
 import { ApiError, api } from '../../../../lib/client';
 import { numberText } from '../../../../lib/dates';
 import type { Translate } from '../../../../lib/i18n';
-import { AI_CONNECTIONS_HREF } from '../../../../lib/settings';
+import { aiConnectionsHref, sharedConnectionsAddress } from '../../../../lib/settings';
 import type { Me } from '../../../../lib/types';
 import { TopBar } from '../../../chrome';
+import { ConnectionOptions } from '../../../connection-options';
 import { rich, useT } from '../../../i18n';
 import { FieldBones } from '../../../skeletons';
 import { ErrorLine, Hint, MoreMenu, Tabs } from '../../../ui';
@@ -254,14 +255,13 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
     chosen !== undefined &&
     !seesImages(model, chosen, said?.connectionId === chosen.id ? said.images : null);
 
-  const blindText = me.isSuperAdmin
-    ? rich(
-        tr,
-        'ai.thisModelIsntMarkedMaster',
-        {},
-        { a: (c) => <a href={AI_CONNECTIONS_HREF}>{c}</a> },
-      )
-    : tr('ai.thisModelIsntMarkedAdmin');
+  /** Where who reads this can change the chosen connection. */
+  const place = chosen?.own
+    ? aiConnectionsHref(agent.workspaceId)
+    : me.isSuperAdmin && sharedConnectionsAddress(me);
+  const blindText = place
+    ? rich(tr, 'ai.thisModelIsntMarked', {}, { a: (c) => <a href={place}>{c}</a> })
+    : tr('ai.thisModelIsntMarkedShared');
 
   return (
     <div className="app">
@@ -346,11 +346,7 @@ export function AiAgentEditor({ me, id }: { me: Me; id: string }) {
                       value={draft.connectionId}
                       onChange={(e) => set({ connectionId: e.target.value })}
                     >
-                      {connections.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
+                      <ConnectionOptions of={connections} />
                     </select>
                     <Hint id="connection-help">{lgpdNotice(tr)}</Hint>
                   </label>

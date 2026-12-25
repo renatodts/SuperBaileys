@@ -105,7 +105,6 @@ export const bots: Record<keyof typeof en, string> = {
   skills: 'Skills',
   knowledgeBase: 'Base de conhecimento',
   reports: 'Relatórios',
-  transcription: 'Transcrição',
   eGFirstContact: 'Ex.: Atendimento inicial',
   state: 'Situação',
   whenItStepsIn: 'Quando entra',

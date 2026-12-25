@@ -5,7 +5,7 @@ import type { Translate } from './i18n';
 import { numberToSend, wholeNumber } from './i18n/numbers';
 import { joinNames } from './join-names';
 import type { McpPickView } from './mcp';
-import { simulatedResult, toolName } from './server-text';
+import { providerName, simulatedResult, toolName } from './server-text';
 
 export interface Preset {
   id: string;
@@ -37,6 +37,34 @@ export interface Connection {
   updatedAt: string;
   keyDropped?: boolean;
 }
+
+/** A connection of the platform that a workspace may use: its key and limits are not the workspace's. */
+export type SharedConnection = Pick<
+  Connection,
+  'id' | 'name' | 'preset' | 'agents' | 'transcriptions'
+>;
+
+/** `GET /workspaces/:id/ai-connections` (AD-151). */
+export interface WorkspaceConnections {
+  connections: Connection[];
+  shared: SharedConnection[];
+  usage: { month: string; rows: UsageRow[] };
+}
+
+/** Where the connections of an owner are in the api: of a workspace, or of the platform (null). */
+export const connectionsPath = (workspaceId: string | null) =>
+  workspaceId ? `/workspaces/${workspaceId}/ai-connections` : '/admin/ai/connections';
+
+/**
+ * The address a provider starts with. A workspace reaches only public ones, so a server of one's own
+ * does not come filled in for it (131 criterion 16).
+ */
+export const presetAddress = (preset: Preset | undefined, ofWorkspace: boolean): string =>
+  !preset || (ofWorkspace && preset.baseUrl.startsWith('http:')) ? '' : preset.baseUrl;
+
+/** Whether a provider has an address of each one's own, which nobody can fill in for them. */
+export const ownAddress = (preset: string) =>
+  ['cloudflare', 'custom', 'litellm', 'ollama'].includes(preset);
 
 /** An active workspace of the platform, which may be given a connection. */
 export interface ConnectionWorkspace {
@@ -77,6 +105,10 @@ export function connectionUse(
   return tr(transcriptions > 0 ? 'connections.usedByAudio' : 'connections.notUsedYet');
 }
 
+/** The name of a connection's provider; the id itself until the list of providers is read. */
+export const providerOf = (tr: Translate, presets: Preset[], preset: string): string =>
+  providerName(tr, presets.find((p) => p.id === preset) ?? { id: preset, label: preset });
+
 /** What a provider is for, for who has not activated it yet. */
 export function providerLine(tr: Translate, preset: string): string {
   switch (preset) {
@@ -109,6 +141,8 @@ export interface ConnectionChoice {
   preset: string;
   imageModels: string[];
   knownImageModels: string[];
+  /** The workspace's, not one the platform shares with it. */
+  own: boolean;
 }
 
 /** Whether photos reach this model (76-ai-vision criterion 3); `said` is a newer provider's answer. */
@@ -131,6 +165,15 @@ export interface UsageRow {
   audioSeconds: number;
   audioLimitMinutes: number | null;
 }
+
+/** Whether a connection stopped for the month: a limit of its tokens or of its audio was reached. */
+export const limitReached = (rows: UsageRow[], connectionId: string): boolean =>
+  rows.some(
+    (r) =>
+      r.connectionId === connectionId &&
+      ((r.budget !== null && r.promptTokens + r.completionTokens >= Math.max(1, r.budget)) ||
+        (r.audioLimitMinutes !== null && r.audioSeconds >= Math.max(1, r.audioLimitMinutes * 60))),
+  );
 
 /** The use to show: in Personal, of its one workspace, never of archived ones, which it can't name. */
 export const usageShown = (rows: UsageRow[], several: boolean, only: string | undefined) =>
@@ -274,7 +317,12 @@ export type ChatResult =
 export const lgpdNotice = (tr: Translate) => tr('ai.conversationsSentToThisAgentAre');
 
 /** The text of an AI call's failure (criteria 12-14). */
-export function aiFailureText(tr: Translate, f: AiFailure): string {
+export function aiFailureText(
+  tr: Translate,
+  f: AiFailure,
+  /** Who reads it can change `AI_PRIVATE_HOSTS`. */
+  ofPlatform = false,
+): string {
   switch (f.code) {
     case 'ai_auth':
       return tr('ai.theProviderRefusedTheKey');
@@ -289,7 +337,7 @@ export function aiFailureText(tr: Translate, f: AiFailure): string {
     case 'ai_unreachable':
       return tr('ai.couldntConnectToTheProvider');
     case 'blocked_url':
-      return tr('ai.thisAddressPointsToAnInternal');
+      return tr(ofPlatform ? 'ai.thisAddressPointsToAnInternal' : 'ai.addressNotReached');
     case 'ai_key_unreadable':
       return tr('ai.thisConnectionsKeyCantBeRead');
     case 'ai_models_unavailable':
@@ -374,17 +422,18 @@ export function aiErrorText(
   tr: Translate,
   code: string | undefined,
   body: Record<string, unknown> = {},
-  kind: 'connection' | 'agent' = 'agent',
+  /** `own`: a connection of a workspace, which reaches only public addresses. */
+  kind: 'connection' | 'own' | 'agent' = 'agent',
 ): string {
   switch (code) {
     case 'invalid_name':
       return tr('ai.enterANameOf1To');
     case 'invalid_url':
-      return tr('ai.useAValidHttpsAddress');
+      return tr(kind === 'own' ? 'ai.useAPublicHttpsAddress' : 'ai.useAValidHttpsAddress');
     case 'cloudflare_account_url':
       return tr('ai.useHttpsApiCloudflareComClient');
     case 'blocked_url':
-      return tr('ai.thisAddressPointsToAnInternal');
+      return tr(kind === 'own' ? 'ai.useAPublicHttpsAddress' : 'ai.thisAddressPointsToAnInternal');
     case 'invalid_key':
       return tr('ai.theKeyHasSpacesOrIs');
     case 'invalid_budget':
@@ -414,9 +463,9 @@ export function aiErrorText(
     case 'invalid_mcp_tools':
       return tr('ai.chooseUpTo30McpTools');
     case 'name_taken':
-      return kind === 'connection'
-        ? tr('ai.aConnectionWithThisNameAlready')
-        : tr('ai.anAgentWithThisNameAlready');
+      return kind === 'agent'
+        ? tr('ai.anAgentWithThisNameAlready')
+        : tr('ai.aConnectionWithThisNameAlready');
     case 'agent_in_use':
       return tr('ai.usedInFlowsFlowSRemove', { flows: String(body.flows ?? '') });
     case 'empty_answer':
@@ -424,9 +473,11 @@ export function aiErrorText(
     case 'connection_in_use':
       return inUseText(tr, body);
     case 'no_connection':
-      return tr('ai.askForAnAiConnection');
+      return tr('ai.noAiConnectionYet');
     case 'limit_reached':
-      return kind === 'connection' ? tr('ai.limitOf100Connections') : tr('ai.limitOf50AiAgentsPer');
+      return kind === 'agent'
+        ? tr('ai.limitOf50AiAgentsPer')
+        : tr('ai.limitOfMaxConnections', { max: Number(body.max ?? 100) });
     case 'test_rate_limited':
       return tr('ai.tooManyTestsInARow');
     case 'models_rate_limited':

@@ -23,9 +23,9 @@ import {
   workspaceConnection,
   workspaceConnections,
 } from '../src/ai.js';
+import { agentConnection } from '../src/bot-ai.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import { eraseWorkspace } from '../src/erase-account.js';
-import { setMode } from '../src/mode.js';
 import {
   aiAgents,
   aiConnections,
@@ -36,7 +36,7 @@ import {
 } from '../src/schema.js';
 import { withSystem, withTenant } from '../src/tenant.js';
 import { createSecretCipher } from '../src/wa-crypto.js';
-import { agencies, createTestDatabase, type TestDatabase } from './helpers.js';
+import { createTestDatabase, type TestDatabase } from './helpers.js';
 
 // 131-workspace-ai-connections, AD-151: a workspace has connections of its own, written by its admins
 // with the runtime role, that no other workspace and no screen of the platform reaches.
@@ -92,8 +92,6 @@ beforeAll(async () => {
   owner = createDb(tdb.ownerUrl, { max: 2 });
   app = createDb(tdb.appUrl, { max: 4 });
   await sys(async (tx) => {
-    // one organization of v0.1.0: its trigger gives connections to it (0085)
-    await tx.insert(agencies).values({ name: 'Antiga', slug: 'antiga' } as never);
     const [x, y] = await tx
       .insert(workspaces)
       .values([{ name: 'Loja X' }, { name: 'Loja Y' }])
@@ -122,6 +120,21 @@ afterAll(async () => {
 });
 
 describe("a workspace's own AI connections", () => {
+  it('reach only public addresses in the turn of an agent too, unlike the shared ones (5)', async () => {
+    const mine = await add('Mine');
+    const shared = await share('Theirs');
+    const reach = (connectionId: string) =>
+      sys((tx) =>
+        agentConnection(tx, cfg.cipher, id.x, {
+          connectionId,
+          model: 'm',
+          readImages: false,
+        } as typeof aiAgents.$inferSelect),
+      );
+    expect(await reach(mine.id)).toMatchObject({ conn: { publicOnly: true } });
+    expect(await reach(shared.id)).toMatchObject({ conn: { publicOnly: false } });
+  });
+
   it('are usable in that workspace alone, at once, and answer without the key (1, 2)', async () => {
     const c = await add('OpenAI');
     expect(c).toMatchObject({ workspaceIds: [id.x], keyState: 'ok', keyHint: '1234' });
@@ -290,10 +303,16 @@ describe("a workspace's own AI connections", () => {
   it('are never given to a new workspace, in Personal either (6)', async () => {
     const mine = await add('OpenAI');
     const shared = await share('Da plataforma');
+    // as the database keeps them (AD-111)
+    const mode = (m: string) =>
+      sys((tx) =>
+        tx.execute(sql`insert into instance_settings (id, mode) values (1, ${m})
+          on conflict (id) do update set mode = excluded.mode`),
+      );
     await sys((tx) => tx.update(workspaces).set({ status: 'archived' }));
-    await sys((tx) => setMode(tx, admin, 'personal'));
+    await mode('individual');
     const made = await sys((tx) => createWorkspace(tx, admin, { name: 'Nova' }));
-    await sys((tx) => setMode(tx, admin, 'workspaces'));
+    await sys((tx) => tx.execute(sql`delete from instance_settings`));
     await sys((tx) => tx.update(workspaces).set({ status: 'active' }));
     const lines = await sys((tx) =>
       tx
@@ -399,15 +418,5 @@ describe("a workspace's own AI connections", () => {
       ['ai_connection.delete', id.x],
     ]);
     expect(JSON.stringify(rows)).not.toContain(KEY);
-  });
-
-  it('never belong to an organization of v0.1.0', async () => {
-    const mine = await add('OpenAI');
-    const [row] = await sys((tx) =>
-      tx.execute<{ agency_id: string | null }>(
-        sql`select agency_id from ai_connections where id = ${mine.id}`,
-      ),
-    );
-    expect(row?.agency_id).toBeNull();
   });
 });

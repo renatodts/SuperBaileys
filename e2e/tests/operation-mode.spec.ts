@@ -136,7 +136,7 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   dropAi = async () => {
     await page.request.delete(`/api/admin/ai/connections/${ai.id}`, { headers });
   };
-  await page.goto('/settings/platform?tab=connections');
+  await page.goto('/settings/ai');
   const card = page.getByRole('region', { name, exact: true });
   await expect(card.getByRole('button', { name: 'Testar' })).toBeVisible();
   await expect(main.getByRole('button', { name: 'Escolher workspaces' })).toHaveCount(0);

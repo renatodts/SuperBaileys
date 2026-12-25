@@ -117,7 +117,7 @@ export function PlatformAi() {
           }}
         >
           <Icon name="back" />
-          {tr('settings.ai')}
+          {tr('settings.aiDefaults')}
         </button>
         {part === 'tools' && <DefaultTools data={data} onSaved={setData} />}
         {part === 'search' && <WebSearch data={data} onSaved={setData} />}
@@ -138,7 +138,7 @@ export function PlatformAi() {
   return (
     <div ref={list}>
       <Rows
-        label={tr('settings.ai')}
+        label={tr('settings.aiDefaults')}
         head={[tr('settings.tool'), tr('common.status')]}
         empty=""
         failed={failed && tr('admin.couldntLoadTheAiSettings')}

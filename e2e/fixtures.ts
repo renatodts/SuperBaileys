@@ -10,7 +10,7 @@ export const E2E_MANAGER_EMAIL = 'mara@e2e.test';
 export const E2E_ONLY_ADMIN_EMAIL = 'nina@e2e.test';
 /** The admin of another workspace, who signs in for the first time (95-ux-review criteria 13-16). */
 export const E2E_FIRST_TIME_EMAIL = 'duda@e2e.test';
-/** The instance's super-admin (18-ai-tools): Platform › AI and AI connections. */
+/** The instance's super-admin (18-ai-tools): Platform › AI defaults and the shared AI connections. */
 export const E2E_SUPER_EMAIL = 'sara@e2e.test';
 
 /** Twelve custom fields: enough to overflow the contact panel (criterion 17). */

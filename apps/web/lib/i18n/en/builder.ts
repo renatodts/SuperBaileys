@@ -8,12 +8,10 @@ export const builder = {
   whatDoYouWantToChange2:
     'What do you want to change in this agent? For example: make the tone more formal.',
   saveYourChangesBeforeUsingThe: 'Save your changes before using the AI.',
-  toUseTheBuilderAddAn: 'To use the AI, give this workspace an AI connection with a model.',
-  toUseTheBuilderAskThe:
-    'To use the AI, ask whoever runs the platform for an AI connection with a model.',
+  toUseTheBuilderAddAn: 'To use the AI, this workspace needs an AI connection with a model.',
   theRequestIsTooBigTo: 'The request is too big to do at once. Try splitting it into parts.',
   theBuilderHasUsedItsShare:
-    "The AI has used its share of this connection's monthly token limit; the rest is kept for the bots. Choose another model or ask whoever runs the platform to raise the limit.",
+    "The AI has used its share of this connection's monthly token limit; the rest is kept for the bots. Choose another model or see the limit in Settings › AI connections.",
   theProviderTookTooLongTo:
     'The provider took too long to answer. Try splitting the request into parts.',
   theBuilderCouldntAnswer: "The AI couldn't answer.",

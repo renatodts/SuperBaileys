@@ -155,6 +155,66 @@ async function allow(connection: string) {
   }
 }
 
+describe('AI connections of a workspace (131-workspace-ai-connections, AD-151)', () => {
+  it('are added, tested, changed and deleted by its admins alone (1, 2, 3, 5)', async () => {
+    const [bruno, ana, yuri, sara] = [
+      await as('Bruno'),
+      await as('Ana'),
+      await as('Yuri'),
+      await as('sara'),
+    ];
+    const at = `/workspaces/${id.x}/ai-connections`;
+    const body = { name: 'Minha', preset: 'openai', apiKey: KEY };
+    expect((await app.inject({ method: 'GET', url: at })).statusCode).toBe(401);
+    expect((await ana.get(at)).statusCode).toBe(403);
+    expect((await ana.post(at, body)).statusCode).toBe(403);
+    expect((await yuri.get(at)).statusCode).toBe(404);
+    expect((await yuri.post(at, body)).statusCode).toBe(404);
+    // the super-admin runs the platform, and is in no workspace
+    expect((await sara.get(at)).statusCode).toBe(404);
+
+    const inside = await bruno.post(at, { ...body, preset: 'custom', baseUrl: p.url });
+    expect([inside.statusCode, inside.json().error]).toEqual([400, 'invalid_url']);
+    const made = await bruno.post(at, body);
+    expect(made.statusCode).toBe(201);
+    expect(made.body).not.toContain(KEY);
+    const mine = made.json().id as string;
+    expect((await bruno.get(at)).json()).toMatchObject({
+      connections: [{ id: mine, keyHint: KEY.slice(-4) }],
+      shared: [],
+      usage: { rows: [] },
+    });
+    expect((await bruno.get(`/ai-connections?workspaceId=${id.x}`)).json()).toMatchObject([
+      { id: mine, own: true },
+    ]);
+    expect((await sara.get('/admin/ai/connections')).json().connections).toEqual([]);
+    expect((await sara.post(`/admin/ai/connections/${mine}/test`)).statusCode).toBe(404);
+
+    // even with an address the guard lets the platform reach, nothing leaves on a workspace's connection
+    await withSystem(owner.db, (tx) =>
+      tx
+        .update(schema.aiConnections)
+        .set({ baseUrl: p.url })
+        .where(eq(schema.aiConnections.id, mine)),
+    );
+    const before = p.requests.length;
+    expect((await bruno.post(`${at}/${mine}/test`)).json()).toMatchObject({ code: 'blocked_url' });
+    expect((await bruno.get(`/ai-connections/${mine}/models`)).json()).toMatchObject({
+      code: 'blocked_url',
+    });
+    expect(p.requests.length).toBe(before);
+
+    const other = `/workspaces/${id.y}/ai-connections/${mine}`;
+    expect((await yuri.patch(other, { name: 'Z' })).statusCode).toBe(404);
+    expect((await yuri.del(other)).statusCode).toBe(404);
+    expect((await yuri.post(`${other}/test`)).statusCode).toBe(404);
+    expect((await ana.del(`${at}/${mine}`)).statusCode).toBe(403);
+    expect((await bruno.patch(`${at}/${mine}`, { name: 'Nossa' })).json().name).toBe('Nossa');
+    expect((await bruno.del(`${at}/${mine}`)).statusCode).toBe(204);
+    expect((await bruno.del(`${at}/${mine}`)).statusCode).toBe(404);
+  });
+});
+
 describe('S1: connections', () => {
   it('the super-admin creates a connection; only the last 4 characters leave the server (2, 3)', async () => {
     const sara = await as('sara');
@@ -267,7 +327,14 @@ describe('S1: connections', () => {
     ).toBe(403);
     expect((await bruno.del(`/admin/ai/connections/${connId}`)).statusCode).toBe(403);
     expect((await bruno.get('/ai-connections')).json()).toEqual([
-      { id: connId, name: 'Fake', preset: 'custom', imageModels: [], knownImageModels: [] },
+      {
+        id: connId,
+        name: 'Fake',
+        preset: 'custom',
+        imageModels: [],
+        knownImageModels: [],
+        own: false,
+      },
     ]);
     const ana = await as('ana');
     expect((await ana.get('/ai-connections')).statusCode).toBe(403);

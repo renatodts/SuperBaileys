@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  aiErrorText,
   connectionActive,
   connectionUse,
   forceTool,
   keyProblem,
+  limitReached,
   parseBudget,
   parseMaxTokens,
   parseTemperature,
+  presetAddress,
   toolState,
   type UsageRow,
   usageShown,
@@ -57,7 +60,7 @@ describe('a connection on its card (121-ai-connections-layout)', () => {
   });
 
   it('says who uses it, and complains of a missing key only where one is needed', () => {
-    expect(connectionUse(pt, { agents: 0, transcriptions: 0 })).toBe('Ainda sem uso');
+    expect(connectionUse(pt, { agents: 0, transcriptions: 0 })).toBe('Nenhum agente usa ainda');
     expect(connectionUse(pt, { agents: 0, transcriptions: 1 })).toBe(
       'Usada na transcrição de áudio',
     );
@@ -67,6 +70,36 @@ describe('a connection on its card (121-ai-connections-layout)', () => {
     expect(keyProblem(pt, { preset: 'openai', keyState: 'none' })).toBe('Sem chave');
     expect(keyProblem(pt, { preset: 'litellm', keyState: 'none' })).toBeNull();
     expect(keyProblem(pt, { preset: 'litellm', keyState: 'unreadable' })).not.toBeNull();
+  });
+});
+
+describe('a connection of a workspace (131-workspace-ai-connections)', () => {
+  it('starts with no internal address, and is told to use a public one (criterion 16)', () => {
+    const litellm = { id: 'litellm', label: 'LiteLLM', baseUrl: 'http://litellm:4000/v1' };
+    const groq = { id: 'groq', label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1' };
+    expect(presetAddress(litellm, true)).toBe('');
+    expect(presetAddress(litellm, false)).toBe(litellm.baseUrl);
+    expect(presetAddress(groq, true)).toBe(groq.baseUrl);
+    expect(aiErrorText(pt, 'blocked_url', {}, 'own')).toContain('endereço público');
+    expect(aiErrorText(pt, 'blocked_url', {}, 'connection')).not.toContain('endereço público');
+    expect(aiErrorText(pt, 'limit_reached', { max: 20 }, 'own')).toContain('20');
+  });
+
+  it('stops when the tokens or the audio of the month are used up (criterion 18)', () => {
+    const row = {
+      connectionId: 'c',
+      promptTokens: 60,
+      completionTokens: 40,
+      budget: 100,
+      audioSeconds: 0,
+      audioLimitMinutes: 0,
+    } as UsageRow;
+    expect(limitReached([row], 'c')).toBe(true);
+    expect(limitReached([row], 'other')).toBe(false);
+    expect(limitReached([{ ...row, budget: 101 }], 'c')).toBe(false);
+    expect(
+      limitReached([{ ...row, budget: null, audioSeconds: 60, audioLimitMinutes: 1 }], 'c'),
+    ).toBe(true);
   });
 });
 

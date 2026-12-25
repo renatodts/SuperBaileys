@@ -7,6 +7,7 @@ import {
   one,
   type Query,
   settingsSections,
+  sharedConnectionsAddress,
 } from '../../../lib/settings';
 import { Settings } from '../settings';
 
@@ -35,6 +36,9 @@ export default async function SettingsPage({
   // the default brand was a tab of Platform
   if (section === 'platform' && me.isSuperAdmin && one(query.tab) === 'brand')
     redirect(defaultBrandAddress(me));
+  // so were the AI connections
+  if (section === 'platform' && me.isSuperAdmin && one(query.tab) === 'connections')
+    redirect(sharedConnectionsAddress(me));
   const current = settingsSections(tr, me).find((s) => s.id === section);
   if (!current) redirect('/');
   return (

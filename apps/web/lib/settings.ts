@@ -6,28 +6,39 @@ import { severalWorkspaces, WORKSPACES_HREF } from './mode';
 import type { Me } from './types';
 
 export type SectionId =
-  'profile' | 'people' | 'service' | 'sales' | 'brand' | 'privacy' | 'workspace' | 'platform';
+  | 'profile'
+  | 'people'
+  | 'service'
+  | 'sales'
+  | 'ai'
+  | 'brand'
+  | 'privacy'
+  | 'workspace'
+  | 'platform';
 
 export interface SettingsSection {
   id: SectionId;
   label: string;
-  icon: 'user' | 'team' | 'chat' | 'sales' | 'brand' | 'lock' | 'workspace' | 'admin';
+  icon: 'user' | 'team' | 'chat' | 'sales' | 'spark' | 'brand' | 'lock' | 'workspace' | 'admin';
   tabs: { id: string; label: string }[];
   /**
    * It works in the workspace picked at its top. `all` adds an option for who manages several:
    * everybody of all of them. `default` adds, for the super-admin, what is of no workspace.
    */
   workspace?: true | 'all' | 'default';
+  /** What `default` is called in this category, and the tab it does not have. */
+  ofPlatform?: { name: string; without: string };
 }
 
 type SettingsMe = Pick<Me, 'isSuperAdmin' | 'canManageTeam' | 'mode'> &
   Partial<Pick<Me, 'workspaces' | 'platform'>>;
 
-/** Where the super-admin adds AI connections and says which workspaces may use them. */
-export const AI_CONNECTIONS_HREF = '/settings/platform?tab=connections';
+/** Where a workspace adds its AI connections and sees the ones the platform shares with it (AD-151). */
+export const aiConnectionsHref = (workspaceId: string) =>
+  `/settings/ai?${new URLSearchParams({ tab: 'connections', workspace: workspaceId })}`;
 
-/** In Personal the one workspace has the one brand. */
-const setsDefaultBrand = (me: SettingsMe) => me.isSuperAdmin && severalWorkspaces(me);
+/** Whether "Platform" is one of the places to set up: in Personal the one workspace has all there is. */
+const setsPlatform = (me: SettingsMe) => me.isSuperAdmin && severalWorkspaces(me);
 
 /** The categories of a person, in order: the one list for the menu and for the page's guard. */
 export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection[] {
@@ -43,7 +54,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
       ],
     },
   ];
-  const managesDefault = setsDefaultBrand(me);
+  const managesPlatform = setsPlatform(me);
   if (me.canManageTeam)
     list.push(
       {
@@ -88,12 +99,27 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         ],
       },
     );
-  if (me.canManageTeam || managesDefault)
+  if (me.canManageTeam || me.isSuperAdmin)
+    list.push({
+      id: 'ai',
+      label: tr('settings.aiConnections'),
+      icon: 'spark',
+      workspace: managesPlatform ? 'default' : true,
+      ofPlatform: { name: tr('settings.sharedConnections'), without: 'transcription' },
+      tabs: [
+        { id: 'connections', label: tr('settings.connections') },
+        ...(me.canManageTeam
+          ? [{ id: 'transcription', label: tr('transcription.audioTranscription') }]
+          : []),
+      ],
+    });
+  if (me.canManageTeam || managesPlatform)
     list.push({
       id: 'brand',
       label: tr('settings.brandAndDomain'),
       icon: 'brand',
-      workspace: managesDefault ? 'default' : true,
+      workspace: managesPlatform ? 'default' : true,
+      ofPlatform: { name: tr('settings.defaultBrand'), without: 'domain' },
       tabs: [
         { id: 'brand', label: tr('settings.brand') },
         { id: 'domain', label: tr('settings.domain') },
@@ -119,8 +145,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         ...(severalWorkspaces(me) || me.workspaces?.length === 0
           ? [{ id: 'workspaces', label: tr('settings.workspaces') }]
           : []),
-        { id: 'connections', label: tr('settings.aiConnections') },
-        { id: 'ai', label: tr('settings.ai') },
+        { id: 'ai', label: tr('settings.aiDefaults') },
         { id: 'mode', label: tr('mode.operationMode') },
         { id: 'currency', label: tr('currency.currency') },
         { id: 'audit', label: tr('common.audit') },
@@ -139,20 +164,26 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
 /** Whether the main navigation has "Settings": who has only a profile opens it by their name. */
 export const hasSettings = (me: SettingsMe) => me.canManageTeam || me.isSuperAdmin || !!me.platform;
 
-/** The option of Brand and domain that is of no workspace, in the address too. */
-export const DEFAULT_BRAND = 'default';
+/** The option of a category that is of the platform, not of a workspace, in the address too. */
+export const PLATFORM_PLACE = 'default';
 
 /** Where the old tab of Platform with the default brand goes (123-settings-order criterion 5). */
 export const defaultBrandAddress = (me: SettingsMe): string =>
-  setsDefaultBrand(me)
-    ? `/settings/brand?tab=brand&workspace=${DEFAULT_BRAND}`
+  setsPlatform(me)
+    ? `/settings/brand?tab=brand&workspace=${PLATFORM_PLACE}`
     : me.canManageTeam
       ? '/settings/brand?tab=brand'
       : '/settings/platform';
 
+/** Where the platform's own AI connections are, which had a tab of Platform (131 criterion 11). */
+export const sharedConnectionsAddress = (me: SettingsMe): string =>
+  `/settings/ai?tab=connections${setsPlatform(me) ? `&workspace=${PLATFORM_PLACE}` : ''}`;
+
 /** The tabs of what is picked: the default brand has no domain. */
 export const tabsOf = (section: SettingsSection, place: string) =>
-  place === DEFAULT_BRAND ? section.tabs.filter((t) => t.id !== 'domain') : section.tabs;
+  place === PLATFORM_PLACE
+    ? section.tabs.filter((t) => t.id !== section.ofPlatform?.without)
+    : section.tabs;
 
 /** The person and the workspace, what is of it, and the platform. */
 const GROUP: Record<SectionId, number> = {
@@ -161,6 +192,7 @@ const GROUP: Record<SectionId, number> = {
   people: 1,
   service: 1,
   sales: 1,
+  ai: 1,
   brand: 1,
   privacy: 1,
   platform: 2,
@@ -180,6 +212,7 @@ const SECTION_IDS: readonly string[] = [
   'people',
   'service',
   'sales',
+  'ai',
   'brand',
   'privacy',
   'workspace',
