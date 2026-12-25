@@ -252,7 +252,7 @@ export function ConnectionForm({
                   ? {
                       suggestions: chipsOf(list.models.filter((m) => modelUse(m) === 'chat')),
                       validate: (m: string) =>
-                        offTheList(m, list.models, 'chat') ? tr('ai.modelNotOnTheList') : null,
+                        offTheList(m, list, 'chat') ? tr('ai.modelNotOnTheList') : null,
                     }
                   : {})}
                 onChange={(items) => setImageModels(chipLabels(items))}
