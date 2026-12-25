@@ -172,7 +172,7 @@ flowchart TD
    last message; a customer message re-evaluates a planned AI reply (AD-072). Deferred MCP writes
    run as a `bot.mcp` job on `bot-ai`. Without the simulation, only a run's first message is planned
    this way, to leave 5 s after the customer's (AD-128).
-5. Job id `bot-ai-<runId>-<turn>`; with `transcribe` (AD-046), the only queues that call a model (AD-036). A turn waits up to 30 s while the newest audio is still being stored or transcribed, and the agent reads a transcribed audio as its text behind an audio marker. An agent that reads images (AD-096) waits the same for a photo; the worker makes it a small JPEG that goes only to the provider. What was said before the current service (`packages/db/src/service-border.ts`, AD-134) goes as one block of quotes, not as turns.
+5. Job id `bot-ai-<runId>-<turn>`; with `transcribe` (AD-046) and `kb-index` (AD-152), the only queues that call a model (AD-036). A turn waits up to 30 s while the newest audio is still being stored or transcribed, and the agent reads a transcribed audio as its text behind an audio marker. An agent that reads images (AD-096) waits the same for a photo; the worker makes it a small JPEG that goes only to the provider. What was said before the current service (`packages/db/src/service-border.ts`, AD-134) goes as one block of quotes, not as turns.
 6. Loop: model call, tools, call again until text or a route call; budget per workspace (AD-034). `runBotTurn` (`packages/ai/src/bot-turn.ts`) is the whole turn, the same for the worker and both Test chats: the loop, the call that follows an announced action (AD-071), then for a risky answer one reader call and at most one correction (AD-137), metered as `ai_usage.source = 'check'`. The workspace's store is read at most once in a turn (`storeLook`, `packages/store/src/look.ts`), for the tools `search_products` and `send_product_photo` and for the reader (AD-140). A product's photo is downloaded, made a JPEG and stored while its tool runs (`apps/worker/src/product-photo.ts`), so a photo that cannot go is the tool's answer; it leaves as a message of its own before the texts of the same turn (AD-150).
 7. Tools and limits: AD-038.
 8. Re-checks the run under lock, so a stale or retried turn changes nothing.
@@ -228,6 +228,7 @@ All names and payload schemas live in `packages/shared/src` (AD-008).
 | `tag-similar`            | apps/worker (scheduler, once a day)                                 | apps/worker (concurrency 1)   |
 | `privacy`                | apps/worker (scheduler, every minute), apps/api (hint)              | apps/worker (concurrency 1)   |
 | `transcribe`             | apps/worker (stored audio), apps/api                                | apps/worker (2 per workspace) |
+| `kb-index`               | apps/worker (scheduler, every minute), apps/api (hint)              | apps/worker (concurrency 1)   |
 
 A number somebody removes (AD-148) is hidden in the transaction of the request (`wa_numbers.removing_at`). The gateway ends its
 session at WhatsApp, connecting first when it is offline, while the `privacy` sweep deletes its messages in batches, then its row and
@@ -305,6 +306,8 @@ erDiagram
   ai_agents ||--o{ ai_usage : meters
   workspaces ||--o| ai_transcription : "opts in"
   ai_connections ||--o{ ai_transcription : transcribes
+  workspaces ||--o| kb_search : "opts in"
+  ai_connections ||--o{ kb_search : "embeds for"
   workspaces ||--o{ audit_log : records
   workspaces ||--o{ invitations : sends
 ```

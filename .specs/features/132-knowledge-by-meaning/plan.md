@@ -145,7 +145,13 @@ S1 (1 to 5), S2 (6 to 12), S3 (13 to 17), S4 (18, 19), which waits for 131's scr
 | Contact data     | yes      | 11: the question the agent asks may have what the customer wrote                                                                                          |
 | Logs             | yes      | 12                                                                                                                                                        |
 | Paid service     | no       | Cloudflare's free daily quota, shared with the transcription; the workspace's own connection                                                              |
-| Docs, decisions  | yes      | user guide, architecture, privacy, `AGENTS.md` files, CHANGELOG; a new AD that amends AD-053                                                              |
+| Docs, decisions  | yes      | user guide, architecture, privacy, `AGENTS.md` files; the release note goes in the pull request; a new AD that amends AD-053                              |
+
+## Measured while building
+
+- Words are weighted by rarity, so a code or a rare name found by words is not lost among passages near in meaning. Same corpus, 56 questions, right passage among the first 5 / 8: words alone 31 / 32, joined 54 / 55.
+- Speed with 13,000 passages in one workspace: words 128 ms, both 240 ms (median), 272 ms at most; the event loop waits 12 ms at most.
+- `bge-m3` itself is not measured yet: it needs a real connection. In dev, before a version tag: at least 50 of the 56 questions in the first 8, else Renato decides.
 
 ## Out of scope
 

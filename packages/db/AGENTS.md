@@ -18,6 +18,7 @@ all call these functions, so a rule is written once and tested here.
 - `src/onboarding.ts` - what a person already saw of the welcome, and the first steps of the workspaces they manage (AD-117)
 - `src/groups.ts` - WhatsApp groups, participants, sender names, mention names for the chat list preview (`previewMentions`, same token rule as the timeline chips), which group media waits for a click (AD-043)
 - `src/history.ts` - synced history batches, the older-history request state and anchor (AD-045), the number's history counters and `historyProgressOf` (AD-047)
+- `src/knowledge.ts`, `knowledge-chunks.ts` (cut by subject; a change of the rules raises `CHUNKER_VERSION`), `knowledge-vectors.ts`, `knowledge-search.ts` (the choice, the work in the background, the search) - knowledge base (AD-053, AD-152)
 - `src/transcription.ts` - per-workspace transcription setting, `payload.transcript` states, queueing, audio budget, the AI turn's audio wait (AD-046)
 - `src/special.ts` - what a bubble gets of a special message, and one vote per voter (AD-081)
 - `src/quick-replies.ts`, `signature.ts`, `viewing.ts` - saved answers, the attendant's signature, who may watch a conversation (AD-075) and where an attendant's typing goes (AD-078)

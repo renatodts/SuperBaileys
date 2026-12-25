@@ -192,17 +192,17 @@ asks for a typed word before it goes on.
 
 **Settings** has a menu of categories at the side; on a phone, the button at the top opens it.
 
-| Category         | What is in it                                                             | Who sees it                   |
-| ---------------- | ------------------------------------------------------------------------- | ----------------------------- |
-| My profile       | name, language, read receipts, bot after resolving, signature, password   | everybody, also by their name |
-| Workspace        | its name and its audit log                                                | workspace admins              |
-| People           | the team and the invitations                                              | workspace admins              |
-| Service          | departments and quick replies                                             | workspace admins              |
-| Sales            | pipelines, deal fields and the online store                               | workspace admins              |
-| AI connections   | the AI providers with their keys, their use, and the audio transcription  | workspace admins, super-admin |
-| Brand and domain | the look of the panel and its own address                                 | workspace admins, super-admin |
-| Privacy          | requests about personal data, how long to keep it, who gets it            | workspace admins              |
-| Platform         | accounts, workspaces, AI defaults, audit log, operation mode and currency | the super-admin               |
+| Category         | What is in it                                                                         | Who sees it                   |
+| ---------------- | ------------------------------------------------------------------------------------- | ----------------------------- |
+| My profile       | name, language, read receipts, bot after resolving, signature, password               | everybody, also by their name |
+| Workspace        | its name and its audit log                                                            | workspace admins              |
+| People           | the team and the invitations                                                          | workspace admins              |
+| Service          | departments and quick replies                                                         | workspace admins              |
+| Sales            | pipelines, deal fields and the online store                                           | workspace admins              |
+| AI connections   | the AI providers with their keys, their use, audio transcription and knowledge search | workspace admins, super-admin |
+| Brand and domain | the look of the panel and its own address                                             | workspace admins, super-admin |
+| Privacy          | requests about personal data, how long to keep it, who gets it                        | workspace admins              |
+| Platform         | accounts, workspaces, AI defaults, audit log, operation mode and currency             | the super-admin               |
 
 The super-admin says in **Platform → Operation mode** how the installation is used: Personal or Workspaces. In Personal there is one workspace, and
 no pickers ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Workspaces, which has everything.
@@ -674,10 +674,16 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   pasted text (up to 200,000 characters), a PDF with selectable text (up to 10 MB; scanned PDFs
   have no text to read) or one public web page, which **Refresh** reads again. A workspace admin
   manages them; each workspace has up to 200 documents and 2,000,000 characters. An
-  agent with the default tool **Search knowledge base** searches them (Portuguese full-text search, the 5
-  best passages) in real conversations, groups included, and in the test chat. Anything in the base can
-  be quoted to customers, so keep internal information out of it. Nothing is sent to an AI
-  provider while documents are stored or searched.
+  agent with the default tool **Search knowledge base** searches them in real conversations, groups included, and in the test chat. Anything in the base can
+  be quoted to customers, so keep internal information out of it. Each document is cut by subject, so clear
+  titles and one question with its answer in each block help the agent find them.
+- **Knowledge base search** (**Settings › AI connections › Knowledge base search**) helps agents find the right answer when
+  the customer uses other words than the document. It is off at first: the search is then by words alone, and nothing is sent to an AI
+  provider to store or search documents. A workspace admin turns it on by picking a connection that offers embeddings (OpenAI, Google Gemini,
+  Mistral AI, Cloudflare Workers AI, LiteLLM or an OpenAI-compatible server; Anthropic and Groq do not) and a model, already
+  filled in for the first four. That provider then receives the documents and what the agent looks up. The documents are prepared in the
+  background and the page shows how many are ready. If the provider fails, its free quota ends or the connection's monthly limit is
+  reached, agents go on searching by words and the page says so. On Cloudflare the free daily quota is the same one that transcription uses.
 - **Store products.** When the workspace's [online store](#products-of-your-online-store) is on, an agent with the default tool **Search store products** looks
   products up in the store while it answers: name, description, current price, page and photo addresses, and whether the
   quantity the customer wants is in stock. It never learns how many units there are, though somebody who asks for one quantity

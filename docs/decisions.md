@@ -197,3 +197,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-143 - A sale made in the store's panel is of the user its seller is linked to: by the e-mail of the store's list (`GET /team`), or by an admin, whose choice wins
 - AD-149 - An online store sells in the platform's currency, any of the 12: compared on every read, held while the store is on; an order keeps its own; in another currency its sales start over
 - AD-151 - A workspace has its own AI connections, managed by its admins and used only there; `workspace_ai_connections` stays the one list of who may use what; they reach public addresses alone, whatever `AI_PRIVATE_HOSTS` says
+- AD-152 - Knowledge base by meaning, opt-in per workspace: embeddings from an AI connection, kept beside each passage and compared in Node (no pgvector), joined with the word search, which goes on alone when the provider fails

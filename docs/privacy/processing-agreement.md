@@ -67,10 +67,10 @@ The record that **Download record** makes in the panel has these items for one w
 
 ## Annex 3: sub-processors
 
-| Name               | Service                                   | Country | What allows the transfer |
-| ------------------ | ----------------------------------------- | ------- | ------------------------ |
-| [hosting]          | servers, database and files               |         |                          |
-| [AI provider]      | answers of the agents [and transcription] |         |                          |
-| [backup or e-mail] |                                           |         |                          |
+| Name               | Service                                                           | Country | What allows the transfer |
+| ------------------ | ----------------------------------------------------------------- | ------- | ------------------------ |
+| [hosting]          | servers, database and files                                       |         |                          |
+| [AI provider]      | answers of the agents [, transcription and knowledge base search] |         |                          |
+| [backup or e-mail] |                                                                   |         |                          |
 
 WhatsApp carries the messages under its own terms with the controller. The controller's own systems, such as its online store, are not sub-processors.
