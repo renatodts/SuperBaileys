@@ -262,6 +262,8 @@ export function Settings({
                   </select>
                 </label>
               )}
+              {/* nothing to pick, and still said: what is set here is of the platform */}
+              {isExtra && options.length === 1 && <p className="muted">{extra.name}</p>}
               {noTabs && <div className="settings-action" ref={setSlot} />}
             </div>
             {section.id === 'platform' && version?.update && <UpdateNotice version={version} />}

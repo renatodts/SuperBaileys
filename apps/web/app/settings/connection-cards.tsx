@@ -26,6 +26,7 @@ export function ConnectionCard({
   own,
   active,
   full = false,
+  broken = null,
   workspaces = [],
   several = false,
   busy,
@@ -42,6 +43,8 @@ export function ConnectionCard({
   active: boolean;
   /** The month's limit was reached, so it answers nobody until the next one. */
   full?: boolean;
+  /** What its last test found wrong. */
+  broken?: string | null;
   workspaces?: ConnectionWorkspace[];
   several?: boolean;
   busy: boolean;
@@ -54,7 +57,7 @@ export function ConnectionCard({
   onDelete: () => Promise<void>;
 }) {
   const tr = useT();
-  const problem = active ? keyProblem(tr, c) : null;
+  const problem = active ? (keyProblem(tr, c) ?? broken) : null;
   const allowed = workspaces.filter((w) => c.workspaceIds.includes(w.id)).length;
   const edit: MoreItem = {
     id: 'edit',
@@ -87,9 +90,14 @@ export function ConnectionCard({
             // nobody to use it while the one workspace of Personal is archived
             several || onActivate || own ? (
               // most are named after their provider: said once
-              [c.name !== provider && provider, connectionUse(tr, c), own?.note]
-                .filter(Boolean)
-                .join(' · ')
+              <>
+                <span>
+                  {[c.name !== provider && provider, connectionUse(tr, c), own?.note]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+                {full && <span>{tr('connections.raiseItInEdit')}</span>}
+              </>
             ) : (
               provider
             )

@@ -29,8 +29,7 @@ export function ConnectionUsage({
                 {several && <th>{tr('common.workspace')}</th>}
                 <th>{tr('common.connection')}</th>
                 <th>{tr('connections.calls')}</th>
-                <th>{tr('connections.inputTokens')}</th>
-                <th>{tr('connections.outputTokens')}</th>
+                <th>{tr('connections.inputAndOutput')}</th>
                 <th>{tr('connections.ofTheLimit')}</th>
                 <th>{tr('connections.transcribedAudio')}</th>
               </tr>
@@ -48,9 +47,8 @@ export function ConnectionUsage({
                       )}
                   </td>
                   <td data-label={tr('connections.calls')}>{formatTokens(tr, r.calls)}</td>
-                  <td data-label={tr('connections.input')}>{formatTokens(tr, r.promptTokens)}</td>
-                  <td data-label={tr('connections.output')}>
-                    {formatTokens(tr, r.completionTokens)}
+                  <td data-label={tr('connections.inputAndOutput')}>
+                    {`${formatTokens(tr, r.promptTokens)} + ${formatTokens(tr, r.completionTokens)}`}
                   </td>
                   <td data-label={tr('connections.ofTheLimit')}>
                     {r.budget === null

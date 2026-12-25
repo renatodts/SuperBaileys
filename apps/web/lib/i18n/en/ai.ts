@@ -43,6 +43,8 @@ export const ai = {
   noAiConnectionYet:
     'This workspace has no AI connection yet. Add one in Settings › AI connections.',
   limitOfMaxConnections: 'Limit of {max} connections reached.',
+  addressNotReached:
+    'The address of this connection is not public, or it changed. Check it in Settings › AI connections.',
   useAPublicHttpsAddress:
     'Use a public address that starts with https. Internal network addresses are not accepted.',
   limitOf50AiAgentsPer: 'Limit of 50 AI agents per workspace.',

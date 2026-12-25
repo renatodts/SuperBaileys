@@ -31,14 +31,14 @@ transcription, which is the tab beside it.
 
 ## Must never
 
-| Must never                                                             | Mechanism                                                                                                                                                                             | Criterion |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| A workspace reaches the installation's network through its connection  | its address is saved only if public (`https`, no host of `AI_PRIVATE_HOSTS`), and each call, in the api and the worker, is made with an empty list of private hosts, so DNS that points inside is refused | 4, 5      |
-| A workspace sees, uses or changes the connection of another            | `ai_connections.workspace_id`; the RLS policy of writes asks `app_workspace_visible`; a trigger refuses to put it in the list of another workspace                                     | 2, 3      |
-| A workspace admin changes a connection of the platform                 | the policy of writes needs `workspace_id`; the rule looks only among the workspace's own                                                                                              | 3         |
-| The super-admin's screens show or spend the key of a workspace         | every platform function filters `workspace_id is null`; "Test" too                                                                                                                    | 6         |
-| A key leaves the server                                                | as today: sealed, only its last 4 characters are answered                                                                                                                              | 2         |
-| What works today stops                                                 | no existing connection gets an owner                                                                                                                                                  | 6         |
+| Must never                                                            | Mechanism                                                                                                                                                                                                 | Criterion |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| A workspace reaches the installation's network through its connection | its address is saved only if public (`https`, no host of `AI_PRIVATE_HOSTS`), and each call, in the api and the worker, is made with an empty list of private hosts, so DNS that points inside is refused | 4, 5      |
+| A workspace sees, uses or changes the connection of another           | `ai_connections.workspace_id`; the RLS policy of writes asks `app_workspace_visible`; a trigger refuses to put it in the list of another workspace                                                        | 2, 3      |
+| A workspace admin changes a connection of the platform                | the policy of writes needs `workspace_id`; the rule looks only among the workspace's own                                                                                                                  | 3         |
+| The super-admin's screens show or spend the key of a workspace        | every platform function filters `workspace_id is null`; "Test" too                                                                                                                                        | 6         |
+| A key leaves the server                                               | as today: sealed, only its last 4 characters are answered                                                                                                                                                 | 2         |
+| What works today stops                                                | no existing connection gets an owner                                                                                                                                                                      | 6         |
 
 ## Shape
 
@@ -54,12 +54,12 @@ three copies of that code go.
 
 **Routes** (session, `withTenant`, admins of the workspace: 404 when invisible, 403 to an agent):
 
-| Route                                          | Answer                                                                                        |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `GET /workspaces/:id/ai-connections`           | `{connections, shared, usage}`: its own in full; of the platform only name, provider and use here |
-| `POST /workspaces/:id/ai-connections`          | 201, the item; 409 `limit_reached` past 20, `name_taken`                                       |
-| `PATCH`, `DELETE .../ai-connections/:connId`   | as the platform's; 404 for one of the platform                                                |
-| `POST .../ai-connections/:connId/test`         | as the platform's; 20 a minute for a person                                                   |
+| Route                                        | Answer                                                                                            |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `GET /workspaces/:id/ai-connections`         | `{connections, shared, usage}`: its own in full; of the platform only name, provider and use here |
+| `POST /workspaces/:id/ai-connections`        | 201, the item; 409 `limit_reached` past 20, `name_taken`                                          |
+| `PATCH`, `DELETE .../ai-connections/:connId` | as the platform's; 404 for one of the platform                                                    |
+| `POST .../ai-connections/:connId/test`       | as the platform's; 20 a minute for a person                                                       |
 
 `GET /ai-connections` (the pickers) adds `own` to each choice.
 
@@ -118,18 +118,18 @@ S1 (1 to 10), S2 (11 to 18). One pull request.
 
 ## Side effects
 
-| Item             | Applies? | Where                                                                                     |
-| ---------------- | -------- | ----------------------------------------------------------------------------------------- |
-| Audit sentence   | yes      | 10: today's sentences, with the workspace on the row                                      |
-| Tenant isolation | yes      | 2, 3; `findRlsGaps`                                                                       |
-| Access           | yes      | 2, 3, 15                                                                                  |
-| Error texts      | yes      | `blocked_url` and `limit_reached` in a workspace's words                                  |
-| Migration        | yes      | additive; `pnpm compat:check`                                                             |
-| Screen, copy     | yes      | 11 to 18; visual review                                                                   |
-| Contact data     | yes      | no new place; the list of who receives data already reads the connection of agents        |
-| Logs             | yes      | nothing new                                                                               |
-| Paid service     | no       | each workspace brings its own                                                             |
-| Docs, decisions  | yes      | user guide, self-hosting, architecture, privacy, `AGENTS.md` files; a new AD              |
+| Item             | Applies? | Where                                                                              |
+| ---------------- | -------- | ---------------------------------------------------------------------------------- |
+| Audit sentence   | yes      | 10: today's sentences, with the workspace on the row                               |
+| Tenant isolation | yes      | 2, 3; `findRlsGaps`                                                                |
+| Access           | yes      | 2, 3, 15                                                                           |
+| Error texts      | yes      | `blocked_url` and `limit_reached` in a workspace's words                           |
+| Migration        | yes      | additive; `pnpm compat:check`                                                      |
+| Screen, copy     | yes      | 11 to 18; visual review                                                            |
+| Contact data     | yes      | no new place; the list of who receives data already reads the connection of agents |
+| Logs             | yes      | nothing new                                                                        |
+| Paid service     | no       | each workspace brings its own                                                      |
+| Docs, decisions  | yes      | user guide, self-hosting, architecture, privacy, `AGENTS.md` files; a new AD       |
 
 ## Out of scope
 

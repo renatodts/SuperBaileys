@@ -317,7 +317,12 @@ export type ChatResult =
 export const lgpdNotice = (tr: Translate) => tr('ai.conversationsSentToThisAgentAre');
 
 /** The text of an AI call's failure (criteria 12-14). */
-export function aiFailureText(tr: Translate, f: AiFailure, ofWorkspace = false): string {
+export function aiFailureText(
+  tr: Translate,
+  f: AiFailure,
+  /** Who reads it can change `AI_PRIVATE_HOSTS`. */
+  ofPlatform = false,
+): string {
   switch (f.code) {
     case 'ai_auth':
       return tr('ai.theProviderRefusedTheKey');
@@ -332,7 +337,7 @@ export function aiFailureText(tr: Translate, f: AiFailure, ofWorkspace = false):
     case 'ai_unreachable':
       return tr('ai.couldntConnectToTheProvider');
     case 'blocked_url':
-      return tr(ofWorkspace ? 'ai.useAPublicHttpsAddress' : 'ai.thisAddressPointsToAnInternal');
+      return tr(ofPlatform ? 'ai.thisAddressPointsToAnInternal' : 'ai.addressNotReached');
     case 'ai_key_unreadable':
       return tr('ai.thisConnectionsKeyCantBeRead');
     case 'ai_models_unavailable':

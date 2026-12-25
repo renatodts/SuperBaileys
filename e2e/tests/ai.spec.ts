@@ -126,7 +126,7 @@ test('the super-admin adds a connection, lets a workspace use it, and an AI agen
   await share.getByRole('button', { name: 'Fechar', exact: true }).click();
 
   const row = page.locator('.ai-list > li', { hasText: `Fake ${tag}` });
-  await expect(row).toContainText('Ainda sem uso');
+  await expect(row).toContainText('Nenhum agente usa ainda');
   await expect(row).toContainText('Disponível para 1 de');
   await expect(page.getByText(KEY)).toHaveCount(0);
   await row.getByRole('button', { name: 'Testar' }).click();
@@ -277,15 +277,18 @@ test('an admin adds a connection of their workspace, tried at once and used by i
   await form.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(toastSaying(page, `${name}: A chave foi recusada pelo provedor.`)).toBeVisible();
   const card = page.getByRole('region', { name, exact: true });
-  await expect(card).toContainText('OpenAI · Ainda sem uso');
+  await expect(card).toContainText('OpenAI · Nenhum agente usa ainda');
+  await expect(card).toContainText('Chave recusada');
   await card.getByRole('button', { name: 'Testar' }).click();
   await expect(toastSaying(page, `${name}: conectada, 3 modelos disponíveis.`)).toBeVisible();
   await noSideScroll(page);
 
   // it is offered at once, apart from the platform's (criteria 1, 13)
   await page.getByRole('button', { name: 'Transcrição de áudio', exact: true }).click();
-  const choice = page.getByLabel('Conexão', { exact: true });
-  await expect(choice.locator('option', { hasText: name })).toHaveCount(1);
+  const choice = page.getByRole('combobox', { name: /^Conexão/ });
+  const group = choice.locator('optgroup[label="Deste workspace"]');
+  await expect(group.locator('option', { hasText: name })).toHaveCount(1);
+  await expect(choice.locator('optgroup[label="Compartilhadas pela plataforma"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Conexões', exact: true }).click();
   await moreOption(card, 'Excluir');
   await page.getByRole('dialog', { name: 'Excluir', exact: true }).locator('button.danger').click();

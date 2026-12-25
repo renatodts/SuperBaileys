@@ -46,6 +46,8 @@ export const ai: Record<keyof typeof en, string> = {
   noAiConnectionYet:
     'Este workspace ainda não tem conexão de IA. Adicione uma em Configurações › Conexões de IA.',
   limitOfMaxConnections: 'Limite de {max} conexões atingido.',
+  addressNotReached:
+    'O endereço desta conexão não é público ou mudou. Confira em Configurações › Conexões de IA.',
   useAPublicHttpsAddress:
     'Use um endereço público que comece com https. Endereços de rede interna não são aceitos.',
   limitOf50AiAgentsPer: 'Limite de 50 agentes de IA por workspace.',

@@ -60,7 +60,7 @@ describe('a connection on its card (121-ai-connections-layout)', () => {
   });
 
   it('says who uses it, and complains of a missing key only where one is needed', () => {
-    expect(connectionUse(pt, { agents: 0, transcriptions: 0 })).toBe('Ainda sem uso');
+    expect(connectionUse(pt, { agents: 0, transcriptions: 0 })).toBe('Nenhum agente usa ainda');
     expect(connectionUse(pt, { agents: 0, transcriptions: 1 })).toBe(
       'Usada na transcrição de áudio',
     );

@@ -63,6 +63,13 @@ export function PlatformConnections() {
     void load();
   }, [load]);
 
+  const mine = several ? null : workspaceId || null;
+  const own = useWorkspaceConnections(mine);
+  /** The two reports change together: a limit raised here shows in the use of the workspace. */
+  const reload = async () => {
+    await Promise.all([load(), own.load()]);
+  };
+
   /** What the api just accepted is shown even if the list can't be read again. */
   const allowed = async (id: string, workspaceId: string, on: boolean) => {
     setList(
@@ -79,7 +86,7 @@ export function PlatformConnections() {
             : c,
         ) ?? null,
     );
-    await load();
+    await reload();
   };
 
   /** Personal: the one workspace, while it is active. */
@@ -90,14 +97,12 @@ export function PlatformConnections() {
     presets,
     perWorkspace: several,
     personal: !several,
-    load,
+    load: reload,
     // nobody may use it yet: the next step opens by itself
     onAdded: (c) => several && setSharing(c.id),
     onDeleted: (id) => setList((l) => l?.filter((c) => c.id !== id) ?? null),
   });
 
-  const mine = several ? null : workspaceId || null;
-  const own = useWorkspaceConnections(mine);
   const ownEditor = useConnectionEditor({
     owner: mine,
     presets,
@@ -140,6 +145,7 @@ export function PlatformConnections() {
       full={only !== undefined && limitReached(rows, c.id)}
       workspaces={workspaces}
       several={several}
+      broken={editor.problemOf(c.id)}
       busy={editor.isBusy(c.id)}
       onTest={() => void editor.test(c)}
       onEdit={() => editor.edit(c)}
@@ -168,9 +174,9 @@ export function PlatformConnections() {
       {editor.dialog}
       {ownEditor.dialog}
 
-      {failed && !list ? (
+      {(failed && !list) || (own.failed && !own.view) ? (
         <p className="empty">{tr('connections.couldntLoadTheConnections')}</p>
-      ) : list === null || (mine && !own.view && !own.failed) ? (
+      ) : list === null || (mine && !own.view) ? (
         <ConnectionsSkeleton />
       ) : list.length + added.length === 0 ? (
         <EmptyState

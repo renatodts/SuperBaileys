@@ -194,9 +194,10 @@ asks for a typed word before it goes on.
 | People           | the team and the invitations                                                 | workspace admins              |
 | Service          | departments and quick replies                                                | workspace admins              |
 | Sales            | pipelines, deal fields and the online store                                  | workspace admins              |
+| AI connections   | the AI providers with their keys, their use, and the audio transcription      | workspace admins, super-admin |
 | Brand and domain | the look of the panel and its own address                                    | workspace admins, super-admin |
 | Privacy          | requests about personal data, how long to keep it, who gets it               | workspace admins              |
-| Platform         | accounts, workspaces, AI, the audit log, the operation mode and the currency | the super-admin               |
+| Platform         | accounts, workspaces, AI defaults, audit log, operation mode and currency    | the super-admin               |
 
 The super-admin says in **Platform → Operation mode** how the installation is used: Personal or Workspaces. In Personal there is one workspace, and
 no pickers ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Workspaces, which has everything.
@@ -676,7 +677,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   products up in the store while it answers: name, description, current price, page and photo addresses, and whether the
   quantity the customer wants is in stock. It never learns how many units there are, though somebody who asks for one quantity
   after another can work it out. The bot sends addresses, not the photo itself. Nothing about the customer goes to the store. When the store does not answer, the agent says that someone will confirm.
-- **Settings → Platform → AI** lets the super-admin choose which tools are on by default for every AI agent (CRM and sales tools
+- **Settings → Platform → AI defaults** lets the super-admin choose which tools are on by default for every AI agent (CRM and sales tools
   start off, the others on) and the search limits. Web search stays
   off until a provider is configured. Choose Tavily or a self-hosted SearXNG instance and set
   daily limits per workspace and monthly limits per installation.

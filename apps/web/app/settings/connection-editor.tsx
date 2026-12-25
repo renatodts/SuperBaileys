@@ -57,6 +57,8 @@ export function useConnectionEditor({
   const [busy, setBusy] = useState<string[]>([]);
   /** The connection whose pressed button was off for a while, or went away. */
   const [moved, setMoved] = useState<string | null>(null);
+  /** What the last test of each found wrong: it stays on the card after the toast is closed. */
+  const [broken, setBroken] = useState<Record<string, string | null>>({});
   const path = connectionsPath(owner);
 
   // the pressed button lost the focus: it goes to the first one of the card
@@ -91,7 +93,13 @@ export function useConnectionEditor({
         setError(tr('connections.nameFailed', { name: c.name, text }));
       try {
         const r = await api<TestResult>(`${path}/${c.id}/test`, { method: 'POST' });
-        if (!r.ok) failed(aiFailureText(tr, r, owner !== null));
+        setBroken((b) => ({
+          ...b,
+          [c.id]: r.ok
+            ? null
+            : tr(r.code === 'ai_auth' ? 'connections.keyRefused' : 'connections.testFailed'),
+        }));
+        if (!r.ok) failed(aiFailureText(tr, r, owner === null));
         else
           setNotice(
             r.via === 'chat'
@@ -126,6 +134,7 @@ export function useConnectionEditor({
     during,
     refocus: setMoved,
     isBusy: (id: string) => busy.includes(id),
+    problemOf: (id: string) => broken[id] ?? null,
     add: () => open(null),
     edit: (c: Connection) => open(c),
     test: (c: Connection) => {

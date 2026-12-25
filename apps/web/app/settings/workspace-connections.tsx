@@ -69,6 +69,7 @@ export function OwnCards({
       own={{ note }}
       active
       full={limitReached(usage, c.id)}
+      broken={editor.problemOf(c.id)}
       busy={editor.isBusy(c.id)}
       onTest={() => void editor.test(c)}
       onEdit={() => editor.edit(c)}
@@ -95,14 +96,17 @@ export function WorkspaceConnections({ workspaceId }: { workspaceId: string }) {
       ) : (
         <>
           {view.connections.length > 0 && (
-            <ul className="ai-list">
-              <OwnCards
-                connections={view.connections}
-                editor={editor}
-                presets={presets}
-                usage={view.usage.rows}
-              />
-            </ul>
+            <section className="ai-inactive first" aria-label={tr('connections.ofThisWorkspace')}>
+              {view.shared.length > 0 && <h2>{tr('connections.ofThisWorkspace')}</h2>}
+              <ul className="ai-list">
+                <OwnCards
+                  connections={view.connections}
+                  editor={editor}
+                  presets={presets}
+                  usage={view.usage.rows}
+                />
+              </ul>
+            </section>
           )}
           {view.connections.length === 0 && view.shared.length === 0 && (
             <EmptyState

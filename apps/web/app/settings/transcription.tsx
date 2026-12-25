@@ -14,7 +14,7 @@ import {
 import { ConnectionOptions } from '../connection-options';
 import { useT } from '../i18n';
 import { FieldBones } from '../skeletons';
-import { ErrorLine } from '../ui';
+import { ErrorLine, Hint } from '../ui';
 import { Icon } from '../visual';
 
 interface Setting {
@@ -122,7 +122,7 @@ export function TranscriptionSettings({ workspaceId }: { workspaceId: string }) 
         // 48-screen-layout criterion 13: no form without a connection, only the empty state
         <section className="bot-box" aria-label={tr('transcription.audioTranscription')}>
           <p className="empty">
-            <Icon name="bot" size={28} />
+            <Icon name="spark" size={28} />
             <strong>{tr('transcription.noAiConnectionsYet')}</strong>
             <a href={aiConnectionsHref(workspaceId)}>{tr('transcription.addConnection')}</a>
           </p>
@@ -155,6 +155,7 @@ export function TranscriptionSettings({ workspaceId }: { workspaceId: string }) 
             <label>
               {tr('common.connection')}
               <select
+                aria-describedby="transcription-connection-help"
                 value={draft.connectionId}
                 disabled={none}
                 onChange={(e) => {
@@ -178,6 +179,9 @@ export function TranscriptionSettings({ workspaceId }: { workspaceId: string }) 
                   }
                 />
               </select>
+              <Hint id="transcription-connection-help">
+                {tr('transcription.theWorkspacesAudioIsSentTo')}
+              </Hint>
             </label>
             <label>
               {tr('common.model')}
@@ -193,7 +197,6 @@ export function TranscriptionSettings({ workspaceId }: { workspaceId: string }) 
           {chosen && !servesTranscription(chosen.preset) && (
             <p className="muted">{tr('transcription.thisProviderDoesntOfferAudioTranscription')}</p>
           )}
-          <p className="muted">{tr('transcription.theWorkspacesAudioIsSentTo')}</p>
           {setting.limitMinutes !== null && (
             <p className="muted">
               {tr('transcription.usedThisMonthMinutesusedOfLimitminutes', {
