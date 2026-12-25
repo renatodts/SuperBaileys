@@ -735,7 +735,9 @@ shared with them, never the key, and cannot change it. The super-admin's list do
 platform says when one was. In the Personal
 mode a new one is active at once, and each is turned on or off with **Activate in this workspace** and, in its
 three-dot menu, **Deactivate in this workspace**. A connection is not taken from a workspace while an AI agent
-or the transcription there uses it. Workspace admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
+or the transcription there uses it. Every **Model** field opens the list of what its
+connection offers and searches it as you type; a name that is not on the list can still be used, with a notice to check it.
+Workspace admins then create **AI agents** (model, instructions, temperature, maximum tokens) and
 try them in the editor's **Test** chat. A flow's **AI chat** step hands a WhatsApp
 conversation to an agent ([Bots and AI agents](#bots-and-ai-agents)).
 

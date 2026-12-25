@@ -255,6 +255,9 @@ All of them come from `@superbaileys/ui`.
 
 34. **Never write that a change is saved** ("Each change is saved at once"): show it, with the toast of 24, also for a switch that saves by
     itself (Renato, 2026-12-24). And a help text never speaks of the screen it is on as if the work happened there.
+35. **A model of an AI connection is a `ModelField`** (133-model-picker, Renato, 2026-12-25), never a bare box: it opens the connection's
+    models and searches them while the person types. Any long list that comes from outside and may lack something is a `ComboBox`: what
+    is typed is kept, with a note when it is not on the list. Esc gives back what was there. A short, closed list stays a `select`.
 
 ## Focus
 

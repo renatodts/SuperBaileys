@@ -14,6 +14,9 @@ import { type ComboGroup, comboRows, comboStart } from './combo';
 import { placeList } from './place-list';
 import { Bone, Bones, boneWidth, Skeleton } from './skeleton';
 
+/** Room for about five options. */
+const MIN_UNDER_PX = 200;
+
 export interface ComboBoxProps {
   /** Of the text box, for the `htmlFor` of its label (never wrap this in a `<label>`). */
   id: string;
@@ -89,16 +92,16 @@ export function ComboBox({
     const v = window.visualViewport;
     el.style.width = `${at.width}px`;
     el.style.maxHeight = '';
-    const p = placeList(
-      at,
-      { width: el.offsetWidth, height: el.offsetHeight },
-      {
-        left: v?.offsetLeft ?? 0,
-        top: v?.offsetTop ?? 0,
-        width: v?.width ?? window.innerWidth,
-        height: v?.height ?? window.innerHeight,
-      },
-    );
+    const view = {
+      left: v?.offsetLeft ?? 0,
+      top: v?.offsetTop ?? 0,
+      width: v?.width ?? window.innerWidth,
+      height: v?.height ?? window.innerHeight,
+    };
+    // a shorter list under the box is better than a whole one over the rest of the form
+    const under = view.top + view.height - at.bottom - 14;
+    const height = under >= MIN_UNDER_PX ? Math.min(el.offsetHeight, under) : el.offsetHeight;
+    const p = placeList(at, { width: el.offsetWidth, height }, view);
     el.style.left = `${p.left}px`;
     el.style.top = `${p.top}px`;
     el.style.maxHeight = `${p.maxHeight}px`;
@@ -266,9 +269,9 @@ export function ComboBox({
                 // biome-ignore lint/a11y/useSemanticElements: a group of options, not of fields
                 <div key={g.label ?? ''} role="group" aria-label={g.label}>
                   {g.label && (
-                    <p className="ui-combo-group" aria-hidden="true">
+                    <div className="ui-combo-group" aria-hidden="true">
                       {g.label}
-                    </p>
+                    </div>
                   )}
                   {g.options.map((o) => {
                     at += 1;

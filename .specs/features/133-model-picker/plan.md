@@ -7,6 +7,11 @@ rows, one line of help, the wording. Left out: a new help under "Models that acc
 photos (5, 12); a pick in the connection's form counts as a change (11); no list while its address or key is edited (11). Its note on more
 than 500 models: the cut goes to 2000.
 
+**Review:** sent with this commit.
+**Side effects check:** access, error texts, screen, copy, docs - none missing.
+**Docs check:** `docs/user-guide.md`, `docs/patterns/web.md`, `.specs/ui-guidelines.md`, the `AGENTS.md` of `packages/ui`, `packages/ai`, `apps/web` and
+`apps/api` - the field and `ComboBox` added.
+
 ## Problem
 
 Renato, 2026-12-25: "In the LLM inputs, can we have a search select with the available models?" Today a model is typed from memory. The AI
@@ -78,7 +83,7 @@ Data: none, nothing stored changes. Landing: none, nothing here is one-way.
 10. Audio transcription and Knowledge base search SHALL use the field. WHEN their connection changes THEN the model SHALL be the saved one for the
     saved connection, else the suggested one of the new provider
 11. The form of a saved connection SHALL offer its models in "Default model" and "Models that accept images", asked for only when "More options" opens.
-    A pick is a change: closing asks before losing it. In a new connection, and WHILE the address or the key is being changed, both are plain
+    A name marked for images that is not on the list SHALL be shown as such. A pick is a change: closing asks before losing it. In a new connection, and WHILE the address or the key is being changed, both are plain
     boxes and say that the models show after saving
 12. Gemini's models SHALL be listed by their bare name, the one its presets use, and an agent saved with `models/x` SHALL still see photos when
     `x` is marked, and the reverse

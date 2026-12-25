@@ -14,6 +14,7 @@ import {
   presetAddress,
 } from '../../lib/ai';
 import { ApiError, api } from '../../lib/client';
+import { offTheList } from '../../lib/models';
 import { addressExample, providerName } from '../../lib/server-text';
 import { FormDialog } from '../form-dialog';
 import { useT } from '../i18n';
@@ -247,7 +248,13 @@ export function ConnectionForm({
                 label={tr('connections.modelsThatAcceptImages')}
                 items={chipsOf(imageModels)}
                 describedBy="image-models-help"
-                {...(listed ? { suggestions: chipsOf(list.models) } : {})}
+                {...(listed
+                  ? {
+                      suggestions: chipsOf(list.models),
+                      validate: (m: string) =>
+                        offTheList(m, list.models, 'chat') ? tr('ai.modelNotOnTheList') : null,
+                    }
+                  : {})}
                 onChange={(items) => setImageModels(chipLabels(items))}
               />
               <Hint id="image-models-help">{tr('connections.theAiAgentsThatUseThese')}</Hint>

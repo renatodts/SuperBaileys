@@ -73,7 +73,8 @@
 .ui-fields > :is(label:not(.ui-switch), .field) > :is(input, select, textarea, .money, .ui-unit) {
   width: 100%;
 }
-:is(.ui-fields, .stack) label:not(.ui-switch) > :is(small, .muted) {
+:is(.ui-fields, .stack) label:not(.ui-switch) > :is(small, .muted),
+.ui-fields > .field > :is(small, .muted) {
   font-size: 13px;
   font-weight: 400;
 }
