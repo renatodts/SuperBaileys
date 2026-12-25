@@ -13,6 +13,7 @@ import {
 } from '../../lib/transcription';
 import { ConnectionOptions } from '../connection-options';
 import { useT } from '../i18n';
+import { ModelField, useModels } from '../model-field';
 import { FieldBones } from '../skeletons';
 import { ErrorLine, Hint } from '../ui';
 import { Icon } from '../visual';
@@ -42,6 +43,7 @@ export function TranscriptionSettings({ workspaceId }: { workspaceId: string }) 
   const [error, setError] = useState<string | null>(null);
   const setNotice = useToast('success');
   const [busy, setBusy] = useState(false);
+  const list = useModels(draft.connectionId || null);
 
   const load = useCallback(async () => {
     try {
@@ -94,6 +96,11 @@ export function TranscriptionSettings({ workspaceId }: { workspaceId: string }) 
   }
 
   const chosen = connections?.find((c) => c.id === draft.connectionId);
+  /** A model is of its provider: the saved one of the saved connection, else what the provider suggests. */
+  const modelOf = (c: ConnectionChoice) =>
+    c.id === setting?.connectionId && setting.model && setting.model !== '-'
+      ? setting.model
+      : suggestedModel(c.preset);
   const none = connections !== null && connections.length === 0;
 
   return (
@@ -148,7 +155,7 @@ export function TranscriptionSettings({ workspaceId }: { workspaceId: string }) 
                 setDraft({
                   enabled: true,
                   connectionId: pick.id,
-                  model: draft.model || suggestedModel(pick.preset),
+                  model: modelOf(pick),
                 });
               }}
             />
@@ -163,12 +170,8 @@ export function TranscriptionSettings({ workspaceId }: { workspaceId: string }) 
                     setDraft({ ...draft, enabled: false, connectionId: '' });
                     return;
                   }
-                  const preset = connections.find((c) => c.id === e.target.value)?.preset ?? '';
-                  setDraft({
-                    ...draft,
-                    connectionId: e.target.value,
-                    model: draft.model || suggestedModel(preset),
-                  });
+                  const pick = connections.find((c) => c.id === e.target.value);
+                  if (pick) setDraft({ ...draft, connectionId: pick.id, model: modelOf(pick) });
                 }}
               >
                 <option value="">{tr('common.none')}</option>
@@ -183,16 +186,15 @@ export function TranscriptionSettings({ workspaceId }: { workspaceId: string }) 
                 {tr('transcription.theWorkspacesAudioIsSentTo')}
               </Hint>
             </label>
-            <label>
-              {tr('common.model')}
-              <input
-                value={draft.model}
-                maxLength={200}
-                disabled={none}
-                placeholder={tr('transcription.eGWhisperLargeV3Turbo')}
-                onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-              />
-            </label>
+            <ModelField
+              use="audio"
+              label={tr('common.model')}
+              value={draft.model}
+              list={list}
+              disabled={!draft.connectionId}
+              placeholder={tr('transcription.eGWhisperLargeV3Turbo')}
+              onChange={(model) => setDraft((d) => ({ ...d, model }))}
+            />
           </Fields>
           {chosen && !servesTranscription(chosen.preset) && (
             <p className="muted">{tr('transcription.thisProviderDoesntOfferAudioTranscription')}</p>

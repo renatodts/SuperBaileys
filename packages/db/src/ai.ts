@@ -258,14 +258,18 @@ function cleanImageModels(raw: string[]): string[] {
   return names;
 }
 
+/** Gemini writes a model as `models/<name>` or `<name>`: it is one model (133-model-picker criterion 12). */
+const bareModel = (name: string) => name.replace(/^models\//, '');
+
 /** Whether an agent's turns send the customer's photos (76-ai-vision criterion 3, AD-096). */
 export const readsImages = (
   agent: { readImages: boolean; model: string },
   connection: { imageModels: string[]; knownImageModels: string[] },
 ): boolean =>
   agent.readImages &&
-  (connection.imageModels.includes(agent.model) ||
-    connection.knownImageModels.includes(agent.model));
+  [...connection.imageModels, ...connection.knownImageModels].some(
+    (m) => bareModel(m) === bareModel(agent.model),
+  );
 
 /** Audio minutes per workspace per month (27-audio-transcription criterion 25). */
 function cleanAudioMinutes(raw: number): number {

@@ -124,6 +124,8 @@ export const TEST_IN_FLIGHT = 3;
 /** Model lists per user and per connection per minute (21-ai-review-fixes criterion 8). */
 export const MODEL_LISTS_PER_USER_MINUTE = 30;
 export const MODEL_LISTS_PER_CONNECTION_MINUTE = 120;
+/** `LIST_CUT` of `apps/web/lib/models.ts` is the same number. */
+const MODELS_LISTED = 2000;
 
 const uuid = z.string().uuid();
 const listQuery = z.object({ workspaceId: uuid.optional() });
@@ -249,6 +251,24 @@ export async function withinRate(redis: Redis, key: string, limit: number): Prom
   return n <= limit;
 }
 
+/** The models a field offers (133-model-picker): for an admin of a workspace and for the platform's form. */
+export async function listModels(
+  c: { redis: Redis; client: AiClient; ownerDb?: Db | undefined },
+  userId: string,
+  id: string,
+  conn: Connection,
+) {
+  // the user's own limit first, so one user's refused calls never use up the connection's
+  if (
+    !(await withinRate(c.redis, `ai:models:user:${userId}`, MODEL_LISTS_PER_USER_MINUTE)) ||
+    !(await withinRate(c.redis, `ai:models:connection:${id}`, MODEL_LISTS_PER_CONNECTION_MINUTE))
+  ) {
+    throw new InboxError(429, 'models_rate_limited');
+  }
+  const { models, images } = await describeModels(c.client, c.ownerDb, id, conn);
+  return { ok: true, models: models.slice(0, MODELS_LISTED), images };
+}
+
 /** How long a test call's slot can live: the loop's deadline, one last call, a margin (21 criterion 3). */
 export const testSlotLifetimeMs = (timeoutMs: number) =>
   TURN_LIMITS.deadlineMs + timeoutMs + 60_000 + CHECK_MAX_MS;
@@ -307,7 +327,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
     }),
   );
 
-  // The model picker of the agent editor (criterion 19).
+  // The models a field of a workspace offers (criterion 19).
   app.get(
     '/ai-connections/:id/models',
     authed(async (req, _reply, auth) => {
@@ -317,19 +337,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
         const used = await scoped(auth, (tx) =>
           useConnection(tx, a, cfg, id, workspaceIdsOf(auth)),
         );
-        // the user's own limit first, so one user's refused calls never use up the connection's
-        if (
-          !(await withinRate(redis, `ai:models:user:${a.id}`, MODEL_LISTS_PER_USER_MINUTE)) ||
-          !(await withinRate(
-            redis,
-            `ai:models:connection:${id}`,
-            MODEL_LISTS_PER_CONNECTION_MINUTE,
-          ))
-        ) {
-          throw new InboxError(429, 'models_rate_limited');
-        }
-        const { models, images } = await describeModels(client, ownerDb, id, used.conn);
-        return { ok: true, models: models.slice(0, 500), images };
+        return await listModels(c, a.id, id, used.conn);
       } catch (err) {
         return aiFailure(err);
       }

@@ -189,4 +189,13 @@ export const ai: Record<keyof typeof en, string> = {
   checkNotSent: 'Primeira resposta, não enviada:',
   byTheKnowledgeSearch: 'pela busca na base de conhecimento',
   byTheKnowledgeSearchOf: 'pela busca na base de conhecimento de {listed}',
+  modelNotOnTheList: 'Este modelo não está na lista da conexão. Confira o nome.',
+  noModelFound: 'Nenhum modelo encontrado. Você pode usar o nome digitado.',
+  modelsForConversations: 'Para conversas',
+  modelsForTranscription: 'Para transcrição de áudio',
+  modelsForKnowledge: 'Para busca na base de conhecimento',
+  otherModels: 'Outros modelos',
+  optionalSaveToSeeModels: 'Opcional. Salve a conexão para ver os modelos.',
+  showModels: 'Ver modelos',
+  noModelsToShow: 'Esta conexão não tem modelos para mostrar.',
 };

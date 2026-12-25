@@ -45,7 +45,7 @@ test('an admin turns transcription on and the audio bubbles show it (criteria 5,
   const box = page.getByRole('region', { name: 'Transcrição de áudio' });
   await expect(box).toContainText('enviados ao provedor da conexão escolhida');
   await box.getByLabel('Conexão').selectOption({ label: name });
-  await box.getByLabel('Modelo').fill('whisper-large-v3-turbo');
+  await box.getByRole('combobox', { name: 'Modelo' }).fill('whisper-large-v3-turbo');
   await box.getByLabel('Transcrever áudios').check();
   await box.getByRole('button', { name: 'Salvar' }).click();
   await expect(toastSaying(page, 'Salvo.')).toBeVisible();

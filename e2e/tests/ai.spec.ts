@@ -170,7 +170,10 @@ test('the super-admin adds a connection, lets a workspace use it, and an AI agen
   await noSideScroll(page);
   // the provider says that this one accepts images
   await openTab('Instruções');
-  await model.fill('modelo-b');
+  // found by a part of its name and picked from the list of the connection (133-model-picker)
+  await model.fill('LO-b');
+  await page.getByRole('option', { name: 'modelo-b' }).click();
+  await expect(model).toHaveValue('modelo-b');
   await openTab('Ferramentas');
   await expect(warning).toBeEmpty();
   await openTab('Instruções');

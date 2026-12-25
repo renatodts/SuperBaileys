@@ -5,6 +5,7 @@ import type { Translate } from './i18n';
 import { numberToSend, wholeNumber } from './i18n/numbers';
 import { joinNames } from './join-names';
 import type { McpPickView } from './mcp';
+import { sameModel } from './models';
 import { providerName, simulatedResult, toolName } from './server-text';
 
 export interface Preset {
@@ -159,7 +160,7 @@ export const seesImages = (
   model: string,
   c: Pick<ConnectionChoice, 'imageModels' | 'knownImageModels'>,
   said: string[] | null,
-): boolean => c.imageModels.includes(model) || (said ?? c.knownImageModels).includes(model);
+): boolean => [...c.imageModels, ...(said ?? c.knownImageModels)].some((m) => sameModel(m, model));
 
 export interface UsageRow {
   workspaceId: string;

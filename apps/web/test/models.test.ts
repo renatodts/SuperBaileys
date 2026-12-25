@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { seesImages } from '../lib/ai';
+import { LIST_CUT, modelGroups, modelUse, offTheList } from '../lib/models';
+import { en as tr } from './tr';
+
+// 133-model-picker criteria 5, 8, 12.
+
+describe('the models a field offers', () => {
+  it('reads what a model is for from its name', () => {
+    const of = (use: ReturnType<typeof modelUse>, ...names: string[]) => {
+      for (const n of names) expect([n, modelUse(n)]).toEqual([n, use]);
+    };
+    of(
+      'chat',
+      'gpt-4o-mini',
+      'claude-sonnet-4-5',
+      'amazon/nova-pro',
+      '@cf/meta/llama-3.1-8b-instruct',
+    );
+    of('audio', '@cf/openai/whisper-large-v3-turbo', 'gpt-4o-transcribe', 'voxtral-mini-latest');
+    of('audio', '@cf/deepgram/nova-3');
+    of('embedding', '@cf/baai/bge-m3', 'text-embedding-3-small', 'mistral-embed');
+    of(null, '@cf/baai/bge-reranker-base', 'gpt-4o-mini-tts', 'dall-e-3', 'llama-guard-4');
+  });
+
+  it('puts the ones of the field first and hides none', () => {
+    const models = ['bge-m3', 'gpt-4o', 'whisper-1'];
+    expect(modelGroups(tr, models, 'audio').map((g) => g.options)).toEqual([
+      ['whisper-1'],
+      ['bge-m3', 'gpt-4o'],
+    ]);
+  });
+
+  it('says a model is off the list only when that means something', () => {
+    const list = ['gpt-4o', 'models/gemini-3', 'llama3:latest', 'claude-x-20260101'];
+    const off = (m: string) => offTheList(m, list, 'chat');
+    expect(off('gpt-4p')).toBe(true);
+    expect(off('claude-x-2')).toBe(true);
+    for (const m of [
+      '',
+      'gpt-4o',
+      'gemini-3',
+      'llama3',
+      'gpt-4o:free',
+      'claude-x',
+      'claude-x-latest',
+    ])
+      expect([m, off(m)]).toEqual([m, false]);
+    // no list, a list with nothing for this use, a list that was cut
+    expect(offTheList('x', [], 'chat')).toBe(false);
+    expect(offTheList('x', ['gpt-4o'], 'embedding')).toBe(false);
+    expect(
+      offTheList(
+        'x',
+        Array.from({ length: LIST_CUT }, (_, i) => `m${i}`),
+        'chat',
+      ),
+    ).toBe(false);
+  });
+
+  it('knows that a model sees photos however Gemini writes its name', () => {
+    const c = { imageModels: ['gemini-3'], knownImageModels: [] };
+    expect(seesImages('models/gemini-3', c, null)).toBe(true);
+    expect(seesImages('gemini-4', c, null)).toBe(false);
+  });
+});

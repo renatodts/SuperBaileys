@@ -186,6 +186,15 @@ describe('client against a fake provider', () => {
     expect(last?.body).toBe('');
   });
 
+  it('lists Gemini by the name its calls take (133-model-picker criterion 12)', async () => {
+    p.on('/models', { json: { data: [{ id: 'models/gemini-3' }] } });
+    try {
+      expect((await ai().describeModels(conn({ preset: 'gemini' }))).models).toEqual(['gemini-3']);
+    } finally {
+      p.reset('/models');
+    }
+  });
+
   it('says which models accept images, as each provider writes it (76-ai-vision criterion 11)', async () => {
     const images = async (preset: string, data: object[]) => {
       p.on('/models', { json: { data } });

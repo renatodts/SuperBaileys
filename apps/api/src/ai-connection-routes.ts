@@ -24,7 +24,14 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
-import { actorOf, aiFailure, defined, describeModels, withinRate } from './ai-routes.js';
+import {
+  actorOf,
+  aiFailure,
+  defined,
+  describeModels,
+  listModels,
+  withinRate,
+} from './ai-routes.js';
 import type { Auth } from './session.js';
 
 // AI connections: the providers with their keys and what they spent. The platform's (118-workspaces-only S1), with
@@ -164,6 +171,20 @@ export function registerAiConnectionRoutes(app: FastifyInstance, c: AiConnection
       return aiFailure(err);
     }
   }
+
+  // The models the platform's form offers: a super-admin is often in no workspace (133-model-picker 9).
+  app.get(
+    '/admin/ai/connections/:id/models',
+    superAdmin(async (req, _reply, actor) => {
+      const id = idParam(req);
+      try {
+        const used = await sys((tx) => platformConnection(tx, cfg, id));
+        return await listModels(c, actor.id as string, id, used.conn);
+      } catch (err) {
+        return aiFailure(err);
+      }
+    }),
+  );
 
   app.post(
     '/admin/ai/connections/:id/test',

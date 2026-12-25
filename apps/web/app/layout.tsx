@@ -11,6 +11,7 @@ import { ThemeProvider } from './theme';
 import '@superbaileys/ui/card.css';
 import '@superbaileys/ui/chat-scroll.css';
 import '@superbaileys/ui/chips.css';
+import '@superbaileys/ui/combo-box.css';
 import '@superbaileys/ui/drawer.css';
 import '@superbaileys/ui/form.css';
 import '@superbaileys/ui/menu.css';

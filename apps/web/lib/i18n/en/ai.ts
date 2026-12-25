@@ -185,4 +185,13 @@ export const ai = {
   checkNotSent: 'First answer, not sent:',
   byTheKnowledgeSearch: 'by the knowledge base search',
   byTheKnowledgeSearchOf: 'by the knowledge base search of {listed}',
+  modelNotOnTheList: "This model isn't on the connection's list. Check the name.",
+  noModelFound: 'No model found. You can use the name you typed.',
+  modelsForConversations: 'For conversations',
+  modelsForTranscription: 'For audio transcription',
+  modelsForKnowledge: 'For knowledge base search',
+  otherModels: 'Other models',
+  optionalSaveToSeeModels: 'Optional. Save the connection to see its models.',
+  showModels: 'Show models',
+  noModelsToShow: 'This connection has no models to show.',
 } as const;

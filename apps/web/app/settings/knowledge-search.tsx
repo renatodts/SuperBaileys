@@ -12,6 +12,7 @@ import {
 import { aiConnectionsHref } from '../../lib/settings';
 import { ConnectionOptions } from '../connection-options';
 import { useT } from '../i18n';
+import { ModelField, useModels } from '../model-field';
 import { FieldBones } from '../skeletons';
 import { ErrorLine, Hint } from '../ui';
 import { Icon } from '../visual';
@@ -29,6 +30,7 @@ export function KnowledgeSearch({ workspaceId }: { workspaceId: string }) {
   const [error, setError] = useState<string | null>(null);
   const setNotice = useToast('success');
   const [busy, setBusy] = useState(false);
+  const list = useModels(draft.connectionId || null);
   const url = `/workspaces/${workspaceId}/knowledge-search`;
 
   const load = useCallback(async () => {
@@ -155,21 +157,19 @@ export function KnowledgeSearch({ workspaceId }: { workspaceId: string }) {
           </Hint>
         </label>
         {chosen && (
-          <label>
-            {tr('common.model')}
-            <input
-              aria-describedby="knowledge-search-model"
-              value={draft.model}
-              maxLength={200}
-              placeholder={tr('knowledge.searchModelExample')}
-              onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-            />
-            <Hint id="knowledge-search-model">
-              {chosen.embeddingModel && draft.model === chosen.embeddingModel
+          <ModelField
+            use="embedding"
+            label={tr('common.model')}
+            value={draft.model}
+            list={list}
+            placeholder={tr('knowledge.searchModelExample')}
+            help={
+              chosen.embeddingModel && draft.model === chosen.embeddingModel
                 ? tr('knowledge.suggestedModel')
-                : ''}
-            </Hint>
-          </label>
+                : undefined
+            }
+            onChange={(model) => setDraft((d) => ({ ...d, model }))}
+          />
         )}
       </Fields>
       {/* of what is saved: not beside another choice */}
