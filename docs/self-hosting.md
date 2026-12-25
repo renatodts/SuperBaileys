@@ -158,7 +158,7 @@ To keep groups of conversations apart, create a workspace for each one and assig
 1. Open [the setup page](http://localhost:3000/setup) on the host. Enter the latest one-time
    code from the API's `first-install` log line, how you will use it, your account details and a name.
    Setup creates the workspace with that name, makes you its admin, and opens your inbox.
-2. Open **Numbers**, add a test number and scan the QR code from WhatsApp's **Linked devices**
+2. Open **Devices**, add a test number and scan the QR code from WhatsApp's **Linked devices**
    screen. Send a message from another phone and reply from **Inbox**.
 3. If you work with others, invite them in **Settings → People**. Add workspaces in **Settings → Platform → Workspaces**
    when you need to keep groups of conversations and contacts separate.
@@ -389,7 +389,7 @@ number at a time (Redis lock); dropped connections reconnect with backoff (1, 2,
 without a new QR. The gateway only translates WhatsApp into queue events (`wa-inbound`,
 `wa-message-update`, `wa-session-status`) and queued sends into WhatsApp; the worker applies them.
 
-Workspace admins add and link numbers in **Numbers** (`/numbers`). Operators can do the same from a
+Workspace admins add and link numbers in **Devices** (`/numbers`), one workspace at a time. Operators can do the same from a
 terminal with the `wa` CLI (used by the go-live check below). In development run
 `pnpm wa <command>`; in a compose install run
 `docker compose exec api node dist/cli/wa.js <command>`.
@@ -457,7 +457,7 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
    Turn it off, send another text from the other phone, open the conversation: its ticks stay
    grey. Reply from the panel: they still stay grey.
 7. In **Bots**, create a flow, replace its **AI chat** with a message that leads to a menu whose one
-   option goes to the handoff, and enable it. In **Numbers**, choose it on the test number's card and save.
+   option goes to the handoff, and enable it. In **Devices**, choose it on the test number's card and save.
    Send “Hi” from the other phone. Within a minute, the welcome and menu should arrive together
    and the chat should appear under the bot. Reply with `1`. Confirm that the bot acknowledges
    the handoff, moves the chat to **Waiting** and leaves a private summary. On a WhatsApp
