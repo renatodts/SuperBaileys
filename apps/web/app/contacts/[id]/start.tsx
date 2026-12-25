@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ApiError, api } from '../../../lib/client';
 import type { ContactDetail } from '../../../lib/crm';
+import { numbersHref } from '../../../lib/numbers';
 import { useNumbers } from '../../chrome';
 import { rich, useT } from '../../i18n';
 import { ErrorLine, Modal } from '../../ui';
@@ -101,7 +102,7 @@ export function StartConversation({ contact }: { contact: ContactDetail }) {
             tr,
             'contacts.connectOneOfTheWorkspacesNumbers',
             {},
-            { a: (c) => <a href="/numbers">{c}</a> },
+            { a: (c) => <a href={numbersHref(contact.workspace.id)}>{c}</a> },
           )}
         </p>
       )}
