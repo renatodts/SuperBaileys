@@ -314,6 +314,9 @@ export async function workspacesToIndex(db: Db): Promise<string[]> {
   return rows.map((r) => r.workspace_id);
 }
 
+/** A refused batch goes one by one for about this long; the next turn goes on. */
+const ONE_BY_ONE_MS = 30_000;
+
 /** Documents of older rules split in one turn of a workspace. */
 const SPLIT_TURN = 20;
 
@@ -424,7 +427,9 @@ export async function indexWorkspace(
       if (!refusedInput(err)) throw err;
       // it takes anything else: then it is these texts, and not the model or the connection
       await ask(['ok']);
+      const until = Date.now() + ONE_BY_ONE_MS;
       for (const passage of passages) {
+        if (made.length > 0 && Date.now() > until) break;
         try {
           made.push({ passage, vector: (await ask([inputOf(passage)]))[0] ?? null });
         } catch (one) {

@@ -48,6 +48,18 @@ describe('chunkText (132 criteria 1 to 3)', () => {
     expect(emoji.join('')).toBe(`a${'😀'.repeat(1500)}`);
   });
 
+  it('takes a line too long for a title as a paragraph, whatever it starts with', () => {
+    for (const n of [150, 201, 1190, 1199, 2400, 3000]) {
+      for (const start of ['# ', '###### ', '']) {
+        for (const body of ['', `\n${sentence.repeat(30)}`, `\n\n${sentence.repeat(30)}`]) {
+          const parts = chunkText(`${start}${'palavra '.repeat(n / 8)}?${body}`);
+          expect(Math.max(...parts.map((p) => p.length))).toBeLessThanOrEqual(CHUNK_MAX);
+          expect(parts.length).toBeLessThan(9);
+        }
+      }
+    }
+  });
+
   it('loses no line, whatever the shape', () => {
     const lines = Array.from(
       { length: 400 },

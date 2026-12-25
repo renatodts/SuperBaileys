@@ -172,6 +172,8 @@ export function requestHeaders(conn: Connection): Record<string, string> {
 }
 
 const BODY_MAX = 2 * 1024 * 1024;
+/** A batch of 20 of the longest vectors, written out as text. */
+const EMBEDDINGS_BODY_MAX = 10 * 1024 * 1024;
 /** LiteLLM's extra answer about its models is worth waiting only this long. */
 const MODEL_INFO_TIMEOUT_MS = 10_000;
 
@@ -207,7 +209,13 @@ export function createAiClient(opts: AiClientOptions): AiClient {
   async function call(
     conn: Connection,
     path: string,
-    init: { method: 'GET' | 'POST'; body?: unknown; form?: FormData; timeoutMs?: number },
+    init: {
+      method: 'GET' | 'POST';
+      body?: unknown;
+      form?: FormData;
+      timeoutMs?: number;
+      bodyMax?: number;
+    },
     onStatus: (status: number, text: string) => AiError | null,
   ): Promise<unknown> {
     const url = new URL(`${conn.baseUrl}${path}`);
@@ -237,7 +245,7 @@ export function createAiClient(opts: AiClientOptions): AiClient {
     }
     let text: string;
     try {
-      text = await readLimited(res);
+      text = await readLimited(res, init.bodyMax ?? BODY_MAX);
     } catch (err) {
       throw networkError(err);
     }
@@ -364,6 +372,7 @@ export function createAiClient(opts: AiClientOptions): AiClient {
         {
           method: 'POST',
           body: { model: req.model, input: wellFormedDeep(req.input) },
+          bodyMax: EMBEDDINGS_BODY_MAX,
           ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
         },
         presetOf(conn.preset).transcribeWire === 'workers-ai' ? workersAiError : modelNotFound,
@@ -551,14 +560,14 @@ export function errorMessage(text: string): string {
   return text.slice(0, 1000);
 }
 
-async function readLimited(res: Awaited<ReturnType<typeof fetch>>): Promise<string> {
+async function readLimited(res: Awaited<ReturnType<typeof fetch>>, max: number): Promise<string> {
   if (!res.body) return '';
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of res.body) {
     const buf = Buffer.from(chunk as Uint8Array);
     size += buf.length;
-    if (size > BODY_MAX) throw new AiError('ai_bad_response', res.status);
+    if (size > max) throw new AiError('ai_bad_response', res.status);
     chunks.push(buf);
   }
   return Buffer.concat(chunks).toString('utf8');

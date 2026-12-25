@@ -1,7 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AiActor } from '../src/ai.js';
-import { allowConnection, deleteConnection, usedThisMonth } from '../src/ai.js';
+import { allowConnection, deleteConnection, updateConnection, usedThisMonth } from '../src/ai.js';
 import { createDb, type DbHandle } from '../src/client.js';
 import {
   createDocument,
@@ -266,6 +266,11 @@ describe('the vectors (criteria 8 to 10, 12)', () => {
     expect(await ask('troca')).toContain('Troca em 7 dias');
     expect(sent).toEqual([]);
     expect(await view()).toMatchObject({ error: BUDGET_SPENT });
+    // a higher limit is a reason to try again now
+    await sys((tx) =>
+      updateConnection(tx, admin, cfg, id.conn, { monthlyTokensPerWorkspace: 1000 }),
+    );
+    expect(await view()).toMatchObject({ error: null, retryAt: null });
   });
 
   it('goes on after a failure, and is not held by a passage that is refused', async () => {

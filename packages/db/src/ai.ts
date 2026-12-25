@@ -725,6 +725,13 @@ async function changeConnection(
       .where(eq(aiConnections.id, id))
       .returning();
     if (updated) stored = updated;
+    // what stopped a knowledge base search may be what was just put right: it tries again now (AD-152)
+    if (['baseUrl', 'apiKey', 'monthlyTokensPerWorkspace'].some((f) => fields.includes(f))) {
+      await tx
+        .update(kbSearch)
+        .set({ failures: 0, retryAt: null, lastError: null })
+        .where(eq(kbSearch.connectionId, id));
+    }
     await audit(tx, a, {
       workspaceId: owner,
       action: 'ai_connection.update',

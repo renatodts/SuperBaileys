@@ -98,7 +98,7 @@
   margin-block: 18px;
 }
 /* the knowledge base search: its help, fields and state each have room */
-.kb-search > * + * {
+.page.settings .settings-body .kb-search > :not(:first-child) {
   margin-top: 14px;
 }
 .hours {

@@ -9,6 +9,7 @@ export const SUBJECT_MIN = 150;
 /** Paragraphs under one title are joined up to about this size. */
 export const PARAGRAPHS_TARGET = 500;
 const TITLE_MAX = 100;
+/** The longest line that opens a subject: a question or a marked heading. */
 const QUESTION_MAX = 200;
 
 /** The splitting rules a stored document was split with; a lower number is split again. */
@@ -70,9 +71,10 @@ const LIST_ITEM = /^([-*•·–]|\d+[.)])\s/;
 /** Whether a line opens a subject; `alone` = it is a paragraph by itself. */
 function opensSubject(line: string, alone: boolean): boolean {
   const s = line.trim();
-  if (!s) return false;
+  // a title goes on each of its passages: a longer line is a paragraph, whatever it starts with
+  if (!s || s.length > QUESTION_MAX) return false;
   if (/^#{1,6}\s+\S/.test(s)) return true;
-  if (s.length <= QUESTION_MAX && /\?["”')*_]*$/.test(s) && !/^[-•·–]\s/.test(s)) return true;
+  if (/\?["”')*_]*$/.test(s) && !/^[-•·–]\s/.test(s)) return true;
   if (s.length > TITLE_MAX) return false;
   if (/[.,;!…]$/.test(s)) return false;
   // a line in capitals only, with a word of 3 letters or more and no price or number

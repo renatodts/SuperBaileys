@@ -14,8 +14,8 @@ export const KB_EMBED_TIMEOUT_MS = 15_000;
 const AT_ONCE = 3;
 /** A sweep ends about here and the next one goes on, so what is saved meanwhile is seen. */
 const SWEEP_MS = 50_000;
-// one turn at its worst: a refused batch goes one passage at a time
-const SLOT_LIFETIME_MS = 6 * 60_000;
+// longer than one turn at its worst: a refused batch goes one passage at a time for some 30 s
+const SLOT_LIFETIME_MS = 3 * 60_000;
 const slotKey = (workspaceId: string) => `kb-index:slots:${workspaceId}`;
 
 export const createKbIndexClient = (privateHostsEnv: string): AiClient =>

@@ -1,5 +1,4 @@
-import { setImmediate as breathe } from 'node:timers/promises';
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import type { Tx } from './client.js';
 import { kbChunks } from './schema.js';
 
@@ -34,7 +33,7 @@ export function similarity(a: Buffer, b: Buffer): number {
   return xx && yy ? dot / Math.sqrt(xx * yy) : -1;
 }
 
-/** Compared before the others get a turn: a full base has some 10,000 passages. */
+/** Read and compared at a time, so a full base, some 10,000 passages, never sits whole in memory. */
 const SLICE = 1000;
 
 /** The passages closest to a vector, best first; only those of the same space. */
@@ -45,26 +44,23 @@ export async function byMeaning(
   vector: Buffer,
   limit: number,
 ): Promise<string[]> {
-  const rows = await tx
-    .select({ id: kbChunks.id, embedding: kbChunks.embedding })
-    .from(kbChunks)
-    .where(
-      and(
-        eq(kbChunks.workspaceId, workspaceId),
-        eq(kbChunks.embeddingSpace, space),
-        isNotNull(kbChunks.embedding),
-      ),
+  let best: { id: string; score: number }[] = [];
+  await tx.execute(sql`declare kb_vectors no scroll cursor for
+    select ${kbChunks.id} as id, ${kbChunks.embedding} as embedding from ${kbChunks}
+    where ${kbChunks.workspaceId} = ${workspaceId} and ${kbChunks.embeddingSpace} = ${space}
+      and ${kbChunks.embedding} is not null`);
+  for (;;) {
+    const rows = await tx.execute<{ id: string; embedding: Buffer }>(
+      sql.raw(`fetch ${SLICE} from kb_vectors`),
     );
-  const scored: { id: string; score: number }[] = [];
-  for (let i = 0; i < rows.length; i++) {
-    if (i > 0 && i % SLICE === 0) await breathe();
-    const r = rows[i];
-    if (!r?.embedding) continue;
-    const score = similarity(vector, r.embedding);
-    if (score > -1) scored.push({ id: r.id, score });
+    const scored = rows
+      .map((r) => ({ id: r.id, score: similarity(vector, r.embedding) }))
+      .filter((r) => r.score > -1);
+    best = [...best, ...scored]
+      .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+      .slice(0, limit);
+    if (rows.length < SLICE) break;
   }
-  return scored
-    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
-    .slice(0, limit)
-    .map((r) => r.id);
+  await tx.execute(sql`close kb_vectors`);
+  return best.map((r) => r.id);
 }
