@@ -294,7 +294,10 @@ export function Numbers({ me, workspace: wanted }: { me: Me; workspace?: string 
                         action={
                           n.canManage &&
                           own.length === 0 && (
-                            <a className="button" href="/settings/service">
+                            <a
+                              className="button"
+                              href={`/settings/service?tab=departments&workspace=${n.workspace.id}`}
+                            >
                               {tr('numbers.createDepartment')}
                             </a>
                           )
@@ -353,6 +356,9 @@ export function Numbers({ me, workspace: wanted }: { me: Me; workspace?: string 
         {adding && (
           <NewNumberDialog
             workspace={workspaceId}
+            name={
+              workspaces.length > 1 ? workspaces.find((w) => w.id === workspaceId)?.name : undefined
+            }
             onClose={() => setAdding(false)}
             onAdded={async () => {
               setAdding(false);
@@ -575,10 +581,13 @@ function HistoryBlock({
 /** "New number" (criterion 17): stays open with the error when the api refuses. */
 function NewNumberDialog({
   workspace,
+  name,
   onClose,
   onAdded,
 }: {
   workspace: string;
+  /** Said when there are several: the number stays in this one. */
+  name: string | undefined;
   onClose: () => void;
   onAdded: () => Promise<void>;
 }) {
@@ -619,6 +628,11 @@ function NewNumberDialog({
         onSubmit={submit}
         aria-label={tr('numbers.newNumber')}
       >
+        {name && (
+          <p className="muted">
+            {tr('common.workspace')}: <strong>{name}</strong>
+          </p>
+        )}
         <label>
           {tr('numbers.numberNickname')}
           <input name="label" placeholder={tr('common.eGSales')} required maxLength={80} />

@@ -43,6 +43,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 - `app/sales/orders.tsx` - the store's orders, read by the conversation, the contact, the deal and the closed sales; texts in `lib/orders.ts` (AD-090)
 - `app/contacts/tags.tsx` - the tags, with a notice of what waits for a decision; `suggested-tags.tsx` - its dialog, suggested tags and similar tags to join (AD-083); texts in `lib/crm.ts`
 - `app/contacts/[id]/copy.tsx`, `app/settings/privacy.tsx` - the ZIP of a person's data, and Settings › Privacy, whose record of processing is made in the browser by `processingRecord` (AD-113)
+- `app/numbers/numbers.tsx`, `lib/numbers.ts` - Devices, one workspace at a time; a link from something of a workspace uses `numbersHref`
 - `app/numbers/remove.tsx`, `lib/number-removal.ts` - removing a WhatsApp number: what its dialog says (AD-148)
 - `app/contacts/[id]/erase.tsx` - erasing a person; its texts and the sentences of erased audit rows in `lib/privacy.ts` (AD-113)
 - `lib/` - pure logic the tests reach: `client.ts`, `server.ts`, `shortcuts.ts`, and one module per

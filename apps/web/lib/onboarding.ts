@@ -3,6 +3,7 @@
 import type { TourStep } from '@superbaileys/ui';
 import type { MessageKey, Translate } from './i18n';
 import { severalWorkspaces } from './mode';
+import { numbersHref } from './numbers';
 import type { Me } from './types';
 
 type Part = 'tour' | 'steps';
@@ -56,11 +57,19 @@ const ALL: readonly Omit<FirstStep, 'done'>[] = [
 ];
 
 /** Who works alone has no team to invite (91-operation-mode). */
-export const firstStepsOf = (me: Pick<Me, 'mode'>, done: FirstSteps): FirstStep[] =>
-  ALL.filter((s) => s.id !== 'team' || severalWorkspaces(me)).map((s) => ({
+export const firstStepsOf = (
+  me: Pick<Me, 'mode'> & Partial<Pick<Me, 'workspaces'>>,
+  done: FirstSteps,
+): FirstStep[] => {
+  // Devices opens on one workspace: for who is only an agent in some, on one where a number can be added
+  const managed = me.workspaces?.find((w) => w.role === 'admin');
+  const mixed = managed && me.workspaces?.some((w) => w.role !== 'admin');
+  return ALL.filter((s) => s.id !== 'team' || severalWorkspaces(me)).map((s) => ({
     ...s,
+    ...(s.id === 'number' && mixed ? { href: numbersHref(managed.id) } : {}),
     done: done[s.id],
   }));
+};
 
 /** The tour, in order; a step whose place is not on the person's screen is skipped by `Tour`. */
 export function tourSteps(
