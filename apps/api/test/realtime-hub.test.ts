@@ -6,7 +6,8 @@ import { RealtimeHub } from '../src/realtime.js';
 
 const URL = process.env.TEST_REDIS_URL ?? 'redis://:exampleredispassword@127.0.0.1:6379';
 const redis = new Redis(URL, { maxRetriesPerRequest: null });
-const subscriber = new Redis(URL, SUBSCRIBER_REDIS);
+// connects when the test listens: made at once, on a busy machine it was connected before that and the test waited for ever
+const subscriber = new Redis(URL, { ...SUBSCRIBER_REDIS, lazyConnect: true });
 
 afterAll(() => {
   subscriber.disconnect();
@@ -16,7 +17,9 @@ afterAll(() => {
 it('hears events when it subscribes before the connection is ready, and after a drop', async () => {
   const hub = new RealtimeHub(subscriber);
   // the worst moment: connected, not ready yet
-  await new Promise<void>((done) => subscriber.once('connect', () => done()));
+  const connected = new Promise<void>((done) => subscriber.once('connect', () => done()));
+  subscriber.connect().catch(() => undefined);
+  await connected;
   await hub.start();
   // subscribed and not ready yet, a drop here would leave it deaf for good
   expect(subscriber.status).toBe('ready');
