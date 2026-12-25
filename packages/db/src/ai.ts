@@ -8,7 +8,7 @@ import {
   presetOf,
 } from '@superbaileys/ai/rules';
 import { AUTOFILL_TOOLS, resolveTools } from '@superbaileys/bot-engine';
-import { and, asc, count, eq, gte, inArray, lt, ne, not, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNull, lt, ne, not, or, sql } from 'drizzle-orm';
 import { type AuditActor, audit } from './accounts.js';
 import {
   agentMcpPicks,
@@ -47,11 +47,13 @@ import {
 } from './schema.js';
 import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
 
-// AI connections, AI agents and usage (13-ai-agents, AD-034). A connection belongs to the platform:
-// the super-admin manages it through the owner connection (`withSystem`), and a workspace uses the
-// ones in its list (118-workspaces-only). The other routes call these inside `withTenant`; the provider call itself happens outside any transaction (`@superbaileys/ai`).
+// AI connections, AI agents and usage (13-ai-agents, AD-034). A connection is the platform's, managed by
+// the super-admin through the owner connection (`withSystem`), or of one workspace, managed by its
+// admins (AD-151); a workspace uses the ones in its list. The other routes call these inside `withTenant`; the provider call itself happens outside any transaction (`@superbaileys/ai`).
 
 export const CONNECTION_LIMIT = 100;
+/** Connections a workspace may have of its own. */
+export const WORKSPACE_CONNECTION_LIMIT = 20;
 export const AI_AGENT_LIMIT = 50;
 export const AI_NAME_MAX = 60;
 export const MODEL_MAX = 200;
@@ -110,6 +112,18 @@ export interface ConnectionChoice {
   preset: string;
   imageModels: string[];
   knownImageModels: string[];
+  /** Of the workspace itself, and not shared by the platform. */
+  own: boolean;
+}
+
+/** A connection of the platform, as an admin of a workspace that may use it sees it. */
+export interface SharedConnection {
+  id: string;
+  name: string;
+  preset: string;
+  /** What uses it in this workspace. */
+  agents: number;
+  transcriptions: number;
 }
 
 export interface ConnectionInput {
@@ -127,6 +141,12 @@ export interface AiConfig {
   cipher: AuthCipher;
   privateHosts: readonly string[];
 }
+
+/** Whose a connection is: a workspace's id, or null for the platform's (AD-151). */
+type Owner = string | null;
+
+const ownedBy = (owner: Owner) =>
+  owner === null ? isNull(aiConnections.workspaceId) : eq(aiConnections.workspaceId, owner);
 
 export const keyAad = (id: string) => `ai_connections:${id}:api_key`;
 
@@ -242,9 +262,12 @@ function cleanBudget(raw: number): number {
   return raw;
 }
 
-function cleanUrl(raw: string, cfg: AiConfig): string {
+/** Only the platform's connections reach the installation's own servers (AD-151). */
+function cleanUrl(raw: string, cfg: AiConfig, owner: Owner): string {
   try {
-    return normalizeBaseUrl(raw, cfg.privateHosts);
+    return owner === null
+      ? normalizeBaseUrl(raw, cfg.privateHosts)
+      : normalizeBaseUrl(raw, [], cfg.privateHosts);
   } catch (err) {
     if (err instanceof AiError) throw new InboxError(400, err.code);
     throw err;
@@ -275,25 +298,40 @@ function keyStateOf(cfg: AiConfig, row: { id: string; apiKey: Buffer | null }): 
  */
 const open = () => and(eq(workspaces.status, 'active'), not(shutByOrganization));
 
-async function agentCounts(tx: Tx, ids: string[]): Promise<Map<string, number>> {
+async function agentCounts(tx: Tx, ids: string[], only?: string): Promise<Map<string, number>> {
   if (ids.length === 0) return new Map();
   const rows = await tx
     .select({ id: aiAgents.connectionId, n: count() })
     .from(aiAgents)
     .innerJoin(workspaces, eq(workspaces.id, aiAgents.workspaceId))
-    .where(and(inArray(aiAgents.connectionId, ids), open()))
+    .where(
+      and(
+        inArray(aiAgents.connectionId, ids),
+        only ? eq(aiAgents.workspaceId, only) : undefined,
+        open(),
+      ),
+    )
     .groupBy(aiAgents.connectionId);
   return new Map(rows.map((r) => [r.id, Number(r.n)]));
 }
 
-async function transcriptionCounts(tx: Tx, ids: string[]): Promise<Map<string | null, number>> {
+async function transcriptionCounts(
+  tx: Tx,
+  ids: string[],
+  only?: string,
+): Promise<Map<string | null, number>> {
   if (ids.length === 0) return new Map();
   const rows = await tx
     .select({ id: aiTranscription.connectionId, n: count() })
     .from(aiTranscription)
     .innerJoin(workspaces, eq(workspaces.id, aiTranscription.workspaceId))
     .where(
-      and(inArray(aiTranscription.connectionId, ids), eq(aiTranscription.enabled, true), open()),
+      and(
+        inArray(aiTranscription.connectionId, ids),
+        eq(aiTranscription.enabled, true),
+        only ? eq(aiTranscription.workspaceId, only) : undefined,
+        open(),
+      ),
     )
     .groupBy(aiTranscription.connectionId);
   return new Map(rows.map((r) => [r.id, Number(r.n)]));
@@ -341,6 +379,7 @@ export async function listConnections(
     preset: r.preset,
     imageModels: r.imageModels,
     knownImageModels: r.knownImageModels,
+    own: r.workspaceId !== null,
   }));
 }
 
@@ -382,6 +421,7 @@ export async function platformConnections(
   const rows = await tx
     .select()
     .from(aiConnections)
+    .where(ownedBy(null))
     .orderBy(asc(aiConnections.name), asc(aiConnections.id));
   const active = await tx
     .select({ id: workspaces.id, name: workspaces.name })
@@ -391,8 +431,41 @@ export async function platformConnections(
   return { connections: await itemsOf(tx, cfg, rows), workspaces: active };
 }
 
-async function lockedRow(tx: Tx, id: string) {
-  const [row] = await tx.select().from(aiConnections).where(eq(aiConnections.id, id)).for('update');
+/** A workspace's own connections in full, and the platform's that it may use, by name alone (AD-151). */
+export async function workspaceConnections(
+  tx: Tx,
+  a: AiActor,
+  cfg: AiConfig,
+  workspaceId: string,
+): Promise<{ connections: ConnectionItem[]; shared: SharedConnection[] }> {
+  requireAdminOf(a, workspaceId);
+  const rows = await allowedConnections(tx, [workspaceId]);
+  const shared = rows.filter((r) => r.workspaceId === null);
+  const ids = shared.map((r) => r.id);
+  const agents = await agentCounts(tx, ids, workspaceId);
+  const transcriptions = await transcriptionCounts(tx, ids, workspaceId);
+  return {
+    connections: await itemsOf(
+      tx,
+      cfg,
+      rows.filter((r) => r.workspaceId === workspaceId),
+    ),
+    shared: shared.map((r) => ({
+      id: r.id,
+      name: r.name,
+      preset: r.preset,
+      agents: agents.get(r.id) ?? 0,
+      transcriptions: transcriptions.get(r.id) ?? 0,
+    })),
+  };
+}
+
+async function lockedRow(tx: Tx, id: string, owner: Owner) {
+  const [row] = await tx
+    .select()
+    .from(aiConnections)
+    .where(and(eq(aiConnections.id, id), ownedBy(owner)))
+    .for('update');
   if (!row) throw new InboxError(404, 'not_found');
   return row;
 }
@@ -404,20 +477,24 @@ async function lockedRow(tx: Tx, id: string) {
 const lockConnections = (tx: Tx) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext('ai_connections'))`);
 
-async function nameTaken(tx: Tx, name: string, except?: string) {
+async function nameTaken(tx: Tx, owner: Owner, name: string, except?: string) {
   const rows = await tx
     .select({ id: aiConnections.id })
     .from(aiConnections)
-    .where(eq(aiConnections.name, name));
+    .where(and(eq(aiConnections.name, name), ownedBy(owner)));
   return rows.some((r) => r.id !== except);
 }
 
-/** In Personal the one workspace may use it at once; in the other mode, none until allowed. */
-export async function createConnection(
+/**
+ * Of the platform: in Personal the one workspace may use it at once; in the other mode, none until
+ * allowed. The one of a workspace is in its list from the start, by the trigger `ai_connections_owned`.
+ */
+async function addConnection(
   tx: Tx,
   a: AuditActor,
   cfg: AiConfig,
   input: ConnectionInput,
+  owner: Owner,
 ): Promise<ConnectionItem> {
   const name = cleanName(input.name);
   const preset = cleanPreset(input.preset);
@@ -425,7 +502,7 @@ export async function createConnection(
   if (preset === 'cloudflare' && !input.baseUrl?.trim()) {
     throw new InboxError(400, 'cloudflare_account_url');
   }
-  const baseUrl = cleanUrl(input.baseUrl ?? presetOf(preset).baseUrl, cfg);
+  const baseUrl = cleanUrl(input.baseUrl ?? presetOf(preset).baseUrl, cfg, owner);
   if (!presetBaseUrlOk(preset, baseUrl)) throw new InboxError(400, 'cloudflare_account_url');
   const key = input.apiKey ? cleanKey(input.apiKey) : null;
   const defaultModel = cleanModel(input.defaultModel, false);
@@ -433,12 +510,17 @@ export async function createConnection(
   const audioMinutes = cleanAudioMinutes(input.monthlyAudioMinutesPerWorkspace ?? 300);
   const imageModels = cleanImageModels(input.imageModels ?? []);
   await lockConnections(tx);
-  const [{ n } = { n: 0 }] = await tx.select({ n: count() }).from(aiConnections);
-  if (Number(n) >= CONNECTION_LIMIT) throw new InboxError(409, 'limit_reached');
-  if (await nameTaken(tx, name)) throw new InboxError(409, 'name_taken');
+  const [{ n } = { n: 0 }] = await tx
+    .select({ n: count() })
+    .from(aiConnections)
+    .where(ownedBy(owner));
+  const max = owner === null ? CONNECTION_LIMIT : WORKSPACE_CONNECTION_LIMIT;
+  if (Number(n) >= max) throw new InboxError(409, 'limit_reached', { max });
+  if (await nameTaken(tx, owner, name)) throw new InboxError(409, 'name_taken');
   const [row] = await tx
     .insert(aiConnections)
     .values({
+      workspaceId: owner,
       name,
       preset,
       baseUrl,
@@ -461,7 +543,7 @@ export async function createConnection(
       .returning();
     if (withKey) stored = withKey;
   }
-  if ((await getMode(tx)) === 'personal') {
+  if (owner === null && (await getMode(tx)) === 'personal') {
     await tx.insert(workspaceAiConnections).select(
       tx
         .select({
@@ -474,12 +556,27 @@ export async function createConnection(
     );
   }
   await audit(tx, a, {
+    workspaceId: owner,
     action: 'ai_connection.create',
     targetType: 'ai_connection',
     targetId: row.id,
     detail: { name, preset },
   });
   return (await itemsOf(tx, cfg, [stored]))[0] as ConnectionItem;
+}
+
+export const createConnection = (tx: Tx, a: AuditActor, cfg: AiConfig, input: ConnectionInput) =>
+  addConnection(tx, a, cfg, input, null);
+
+export async function createWorkspaceConnection(
+  tx: Tx,
+  a: AiActor,
+  cfg: AiConfig,
+  workspaceId: string,
+  input: ConnectionInput,
+): Promise<ConnectionItem> {
+  requireAdminOf(a, workspaceId);
+  return addConnection(tx, a, cfg, input, workspaceId);
 }
 
 export interface ConnectionPatch {
@@ -492,28 +589,29 @@ export interface ConnectionPatch {
   imageModels?: string[];
 }
 
-export async function updateConnection(
+async function changeConnection(
   tx: Tx,
   a: AuditActor,
   cfg: AiConfig,
   id: string,
   patch: ConnectionPatch,
+  owner: Owner,
 ): Promise<{ item: ConnectionItem; keyDropped: boolean }> {
   await lockConnections(tx);
-  const row = await lockedRow(tx, id);
+  const row = await lockedRow(tx, id, owner);
   const set: Partial<typeof aiConnections.$inferInsert> = {};
   const fields: string[] = [];
   if (patch.name !== undefined) {
     const name = cleanName(patch.name);
     if (name !== row.name) {
-      if (await nameTaken(tx, name, id)) throw new InboxError(409, 'name_taken');
+      if (await nameTaken(tx, owner, name, id)) throw new InboxError(409, 'name_taken');
       set.name = name;
       fields.push('name');
     }
   }
   let keyDropped = false;
   if (patch.baseUrl !== undefined) {
-    const baseUrl = cleanUrl(patch.baseUrl, cfg);
+    const baseUrl = cleanUrl(patch.baseUrl, cfg, owner);
     if (!presetBaseUrlOk(row.preset, baseUrl)) throw new InboxError(400, 'cloudflare_account_url');
     if (baseUrl !== row.baseUrl) {
       set.baseUrl = baseUrl;
@@ -579,6 +677,7 @@ export async function updateConnection(
       .returning();
     if (updated) stored = updated;
     await audit(tx, a, {
+      workspaceId: owner,
       action: 'ai_connection.update',
       targetType: 'ai_connection',
       targetId: id,
@@ -586,6 +685,26 @@ export async function updateConnection(
     });
   }
   return { item: (await itemsOf(tx, cfg, [stored]))[0] as ConnectionItem, keyDropped };
+}
+
+export const updateConnection = (
+  tx: Tx,
+  a: AuditActor,
+  cfg: AiConfig,
+  id: string,
+  patch: ConnectionPatch,
+) => changeConnection(tx, a, cfg, id, patch, null);
+
+export async function updateWorkspaceConnection(
+  tx: Tx,
+  a: AiActor,
+  cfg: AiConfig,
+  workspaceId: string,
+  id: string,
+  patch: ConnectionPatch,
+) {
+  requireAdminOf(a, workspaceId);
+  return changeConnection(tx, a, cfg, id, patch, workspaceId);
 }
 
 /** Models of one provider kept as accepting images; the largest catalogs have a few hundred. */
@@ -679,7 +798,7 @@ async function release(tx: Tx, a: AuditActor, id: string, workspaceId?: string):
   }
 }
 
-export async function deleteConnection(tx: Tx, a: AuditActor, id: string): Promise<void> {
+async function dropConnection(tx: Tx, a: AuditActor, id: string, owner: Owner): Promise<void> {
   await lockConnections(tx);
   // before the connection: `holdConnection` holds its line here, then needs the connection's
   await tx
@@ -688,10 +807,11 @@ export async function deleteConnection(tx: Tx, a: AuditActor, id: string): Promi
     .where(eq(workspaceAiConnections.connectionId, id))
     .orderBy(asc(workspaceAiConnections.workspaceId))
     .for('update');
-  const row = await lockedRow(tx, id);
+  const row = await lockedRow(tx, id, owner);
   await release(tx, a, id);
   await tx.delete(aiConnections).where(eq(aiConnections.id, id));
   await audit(tx, a, {
+    workspaceId: owner,
     action: 'ai_connection.delete',
     targetType: 'ai_connection',
     targetId: id,
@@ -699,7 +819,20 @@ export async function deleteConnection(tx: Tx, a: AuditActor, id: string): Promi
   });
 }
 
-/** Lets a workspace use a connection, or no longer; what uses it there refuses. */
+export const deleteConnection = (tx: Tx, a: AuditActor, id: string) =>
+  dropConnection(tx, a, id, null);
+
+export async function deleteWorkspaceConnection(
+  tx: Tx,
+  a: AiActor,
+  workspaceId: string,
+  id: string,
+): Promise<void> {
+  requireAdminOf(a, workspaceId);
+  await dropConnection(tx, a, id, workspaceId);
+}
+
+/** Lets a workspace use a connection of the platform, or no longer; what uses it there refuses. */
 export async function allowConnection(
   tx: Tx,
   a: AuditActor,
@@ -711,7 +844,7 @@ export async function allowConnection(
   const [row] = await tx
     .select({ name: aiConnections.name })
     .from(aiConnections)
-    .where(eq(aiConnections.id, id))
+    .where(and(eq(aiConnections.id, id), ownedBy(null)))
     .for('key share');
   if (!row) throw new InboxError(404, 'not_found');
   const [workspace] = await tx
@@ -753,18 +886,36 @@ export interface UsableConnection {
   name: string;
 }
 
-function opened(cfg: AiConfig, row: typeof aiConnections.$inferSelect): UsableConnection {
+/**
+ * A stored connection ready for `@superbaileys/ai`, its key open; null when the key can't be read. The one
+ * place that makes one, because it says whether the call may reach the installation's network (AD-151).
+ */
+export function openConnection(
+  cipher: AuthCipher,
+  row: typeof aiConnections.$inferSelect,
+): Connection | null {
   let apiKey: string | null = null;
   if (row.apiKey) {
     try {
-      apiKey = cfg.cipher.decrypt(row.apiKey, keyAad(row.id)).toString('utf8');
+      apiKey = cipher.decrypt(row.apiKey, keyAad(row.id)).toString('utf8');
     } catch (err) {
-      if (err instanceof AuthKeyUnreadableError) throw new AiError('ai_key_unreadable');
+      if (err instanceof AuthKeyUnreadableError) return null;
       throw err;
     }
   }
   return {
-    conn: { preset: row.preset, baseUrl: row.baseUrl, apiKey },
+    preset: row.preset,
+    baseUrl: row.baseUrl,
+    apiKey,
+    publicOnly: row.workspaceId !== null,
+  };
+}
+
+function opened(cfg: AiConfig, row: typeof aiConnections.$inferSelect): UsableConnection {
+  const conn = openConnection(cfg.cipher, row);
+  if (!conn) throw new AiError('ai_key_unreadable');
+  return {
+    conn,
     defaultModel: row.defaultModel,
     budget: row.monthlyTokensPerWorkspace,
     name: row.name,
@@ -787,15 +938,29 @@ export async function useConnection(
   return opened(cfg, row);
 }
 
-/** The same for "Test" of the platform's settings, whoever may use it. */
-export async function platformConnection(
-  tx: Tx,
-  cfg: AiConfig,
-  id: string,
-): Promise<UsableConnection> {
-  const [row] = await tx.select().from(aiConnections).where(eq(aiConnections.id, id));
+async function connectionOf(tx: Tx, cfg: AiConfig, id: string, owner: Owner) {
+  const [row] = await tx
+    .select()
+    .from(aiConnections)
+    .where(and(eq(aiConnections.id, id), ownedBy(owner)));
   if (!row) throw new InboxError(404, 'not_found');
   return opened(cfg, row);
+}
+
+/** The same for "Test" of the platform's connections, whoever may use them. */
+export const platformConnection = (tx: Tx, cfg: AiConfig, id: string): Promise<UsableConnection> =>
+  connectionOf(tx, cfg, id, null);
+
+/** The same for "Test" of a workspace's own connections. */
+export async function workspaceConnection(
+  tx: Tx,
+  a: AiActor,
+  cfg: AiConfig,
+  workspaceId: string,
+  id: string,
+): Promise<UsableConnection> {
+  requireAdminOf(a, workspaceId);
+  return connectionOf(tx, cfg, id, workspaceId);
 }
 
 // ------------------------------------------------------------------ usage (criteria 25, 28, 33)
@@ -902,9 +1067,11 @@ export interface UsageItem {
   audioLimitMinutes: number | null;
 }
 
+/** The use of the month: of one workspace, or of the platform's connections, whoever used them. */
 export async function usageReport(
   tx: Tx,
   month?: string,
+  workspaceId?: string,
 ): Promise<{ month: string; rows: UsageItem[] }> {
   const range = monthRange(month);
   const rows = await tx
@@ -923,7 +1090,15 @@ export async function usageReport(
     .from(aiUsage)
     .innerJoin(workspaces, eq(workspaces.id, aiUsage.workspaceId))
     .leftJoin(aiConnections, eq(aiConnections.id, aiUsage.connectionId))
-    .where(and(gte(aiUsage.createdAt, range.from), lt(aiUsage.createdAt, range.to)))
+    .where(
+      and(
+        gte(aiUsage.createdAt, range.from),
+        lt(aiUsage.createdAt, range.to),
+        workspaceId
+          ? eq(aiUsage.workspaceId, workspaceId)
+          : or(isNull(aiConnections.id), ownedBy(null)),
+      ),
+    )
     .groupBy(
       aiUsage.workspaceId,
       workspaces.name,

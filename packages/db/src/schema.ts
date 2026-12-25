@@ -1531,13 +1531,15 @@ export const botRuns = pgTable(
 );
 
 /**
- * AI provider connections of the platform (13-ai-agents door 1, AD-034), written by the super-admin.
- * `workspaceAiConnections` says which workspaces may use each (118-workspaces-only).
+ * AI provider connections (13-ai-agents door 1, AD-034): of the platform, written by the super-admin, or of one
+ * workspace, written by its admins (AD-151). `workspaceAiConnections` says which workspaces may use each.
  */
 export const aiConnections = pgTable(
   'ai_connections',
   {
     id: id(),
+    /** Whose it is; null: the platform's. It never changes, and the trigger lists it for this one alone. */
+    workspaceId: uuid('workspace_id').references(() => workspaces.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     /** One of `@superbaileys/ai` PRESET_IDS. */
     preset: text('preset').notNull(),
@@ -1561,7 +1563,7 @@ export const aiConnections = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [],
+  (t) => [uniqueIndex('ai_connections_workspace_name_key').on(t.workspaceId, t.name)],
 );
 
 /**

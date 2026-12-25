@@ -7,7 +7,7 @@ through the api (`lib/server.ts`); client components call the api through the `/
 ## Entry files
 
 - `app/<route>/page.tsx` - routes: `/` (inbox), `/contacts`, `/sales` (and `fields`, `store`, `orders`), `/bots` (and `ai`,
-  `connections`, `credentials`, `skills`, `knowledge`, `mcp`, `tools`, `reports`, `transcription`), `/numbers`, `/settings/[section]`, `/status`, `/setup`,
+  `credentials`, `skills`, `knowledge`, `mcp`, `tools`, `reports`), `/numbers`, `/settings/[section]`, `/status`, `/setup`,
   `/login`, `/invite/[token]`, `/reset/[token]`
 - `app/settings/` - the settings page (AD-102): `settings.tsx` is the shell and its `TABS`, `parts.tsx` what the tabs
   share (`useSettings`, `Rows`, `TabAction`); the categories in `lib/settings.ts`. A new one is an entry in each.

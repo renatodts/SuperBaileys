@@ -196,3 +196,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-141 - A store product's name comes with the store's current photo (`ProductPhoto`), opened from the store's address and never stored; an order's line gets it only when its name and variant leave no doubt
 - AD-143 - A sale made in the store's panel is of the user its seller is linked to: by the e-mail of the store's list (`GET /team`), or by an admin, whose choice wins
 - AD-149 - An online store sells in the platform's currency, any of the 12: compared on every read, held while the store is on; an order keeps its own; in another currency its sales start over
+- AD-151 - A workspace has its own AI connections, managed by its admins and used only there; `workspace_ai_connections` stays the one list of who may use what; they reach public addresses alone, whatever `AI_PRIVATE_HOSTS` says

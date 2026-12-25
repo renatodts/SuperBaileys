@@ -652,6 +652,13 @@
       "when": 1798095994302,
       "tag": "0092_store_currency",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1798209861086,
+      "tag": "0093_ai_connection_owner",
+      "breakpoints": true
     }
   ]
 }

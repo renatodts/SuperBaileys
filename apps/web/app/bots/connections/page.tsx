@@ -1,10 +1,12 @@
 import { redirect } from 'next/navigation';
 import { requireMe } from '../../../lib/server';
-import { AI_CONNECTIONS_HREF } from '../../../lib/settings';
+import { sharedConnectionsAddress } from '../../../lib/settings';
 
 export const dynamic = 'force-dynamic';
 
-/** The connections left Bots for Settings › Platform (118-workspaces-only); old links still open them. */
+/** The connections left Bots for Settings (AD-138, AD-151); old links still open them. */
 export default async function ConnectionsPage() {
-  redirect((await requireMe()).isSuperAdmin ? AI_CONNECTIONS_HREF : '/bots');
+  const me = await requireMe();
+  if (me.isSuperAdmin) redirect(sharedConnectionsAddress(me));
+  redirect(me.canManageTeam ? '/settings/ai' : '/');
 }

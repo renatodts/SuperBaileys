@@ -1125,6 +1125,7 @@ export function registerRoutes(app: FastifyInstance, deps: InboxDeps): void {
     if (deps.ownerDb) {
       registerAiAdminRoutes(app, {
         authed,
+        scoped,
         idParam,
         ownerDb: deps.ownerDb,
         redis,

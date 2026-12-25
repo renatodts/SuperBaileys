@@ -4,7 +4,13 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { api } from '../../lib/client';
 import { severalWorkspaces } from '../../lib/mode';
 import { managedWorkspaces } from '../../lib/quick-replies';
-import { DEFAULT_BRAND, type SectionId, settingsSections, tabOf, tabsOf } from '../../lib/settings';
+import {
+  PLATFORM_PLACE,
+  type SectionId,
+  settingsSections,
+  tabOf,
+  tabsOf,
+} from '../../lib/settings';
 import type { Me } from '../../lib/types';
 import type { VersionInfo } from '../../lib/version';
 import { AuditList } from '../audit';
@@ -14,6 +20,7 @@ import { StoreSettings } from '../sales/store/store';
 import { RowsSkeleton } from '../skeletons';
 import { OnceLink, Tabs } from '../ui';
 import { useWorkspaceChoice } from '../workspace-choice';
+import { AiConnections } from './ai-connections';
 import { Brand, Domain } from './brand';
 import { PlatformCurrency } from './currency';
 import { DealFields } from './deal-fields';
@@ -32,11 +39,11 @@ import { Invitations, Team } from './people';
 import { Pipelines } from './pipelines';
 import { Accounts } from './platform';
 import { PlatformAi } from './platform-ai';
-import { PlatformConnections } from './platform-connections';
 import { PlatformElsewhere } from './platform-elsewhere';
 import { PrivacyAdmin } from './privacy';
 import { Conversations, Details, Password } from './profile';
 import { QuickRepliesAdmin } from './quick-replies';
+import { TranscriptionSettings } from './transcription';
 import { UpdateNotice, useVersion, VersionLine } from './version';
 import { useWaitingDomains, WaitingDomains } from './waiting-domains';
 import { WorkspaceDetails } from './workspace-details';
@@ -62,6 +69,12 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
     fields: () => <InWorkspace>{(id) => <DealFields workspaceId={id} />}</InWorkspace>,
     store: () => <InWorkspace>{(id) => <StoreSettings workspaceId={id} />}</InWorkspace>,
   },
+  ai: {
+    connections: () => <AiConnections />,
+    transcription: () => (
+      <InWorkspace>{(id) => <TranscriptionSettings workspaceId={id} />}</InWorkspace>
+    ),
+  },
   brand: { brand: () => <Brand />, domain: () => <Domain /> },
   privacy: {
     privacy: () => <InWorkspace>{(id) => <PrivacyAdmin key={id} workspaceId={id} />}</InWorkspace>,
@@ -75,7 +88,6 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
   platform: {
     accounts: () => <Accounts />,
     workspaces: () => <Workspaces />,
-    connections: () => <PlatformConnections />,
     ai: () => <PlatformAi />,
     audit: () => <PlatformAudit />,
     mode: () => <OperationMode />,
@@ -146,12 +158,12 @@ export function Settings({
   const extra =
     section?.workspace === 'all' && managed.length > 1
       ? { id: 'all', name: tr('settings.allWorkspaces') }
-      : section?.workspace === 'default'
-        ? { id: DEFAULT_BRAND, name: tr('settings.defaultBrand') }
+      : section?.workspace === 'default' && section.ofPlatform
+        ? { id: PLATFORM_PLACE, name: section.ofPlatform.name }
         : null;
   const [chosen, setChosen] = useWorkspaceChoice(me.user.id, managed, wanted);
   const [onExtra, setOnExtra] = useState(wanted === extra?.id);
-  // with no workspace to pick, the default brand is all there is
+  // with no workspace to pick, what is of the platform is all there is
   const isExtra = !!extra && (onExtra || managed.length === 0);
   const place = !section?.workspace ? '' : isExtra ? extra.id : chosen;
   const options = [...managed, ...(extra ? [extra] : [])];
@@ -187,7 +199,7 @@ export function Settings({
       me,
       setMe: setEdited,
       workspaceId,
-      onDefault: place === DEFAULT_BRAND,
+      onDefault: place === PLATFORM_PLACE,
       workspaces,
       workspacesFailed,
       reloadWorkspaces,
@@ -250,6 +262,8 @@ export function Settings({
                   </select>
                 </label>
               )}
+              {/* nothing to pick, and still said: what is set here is of the platform */}
+              {isExtra && options.length === 1 && <p className="muted">{extra.name}</p>}
               {noTabs && <div className="settings-action" ref={setSlot} />}
             </div>
             {section.id === 'platform' && version?.update && <UpdateNotice version={version} />}

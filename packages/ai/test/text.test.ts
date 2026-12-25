@@ -31,7 +31,7 @@ describe('text safe for providers', () => {
 
   it('every message sent to a provider is well-formed, tool results included', () => {
     const body = chatBody(
-      { preset: 'custom', baseUrl: 'https://x.example', apiKey: null },
+      { preset: 'custom', baseUrl: 'https://x.example', apiKey: null, publicOnly: false },
       {
         model: 'm',
         maxTokens: 10,

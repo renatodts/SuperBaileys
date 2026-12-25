@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
+import type { Connection } from '@superbaileys/ai/rules';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
-import { type AiActor, holdConnection, monthRange } from './ai.js';
+import { type AiActor, holdConnection, monthRange, openConnection } from './ai.js';
 import { aiIsOffFor } from './ai-off.js';
 import { notAutomatic } from './automatic.js';
 import type { Db, Tx } from './client.js';
 import { type Changed, InboxError } from './inbox.js';
 import { aiConnections, aiTranscription, aiUsage, messages } from './schema.js';
 import { withTenant } from './tenant.js';
-import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
+import type { AuthCipher } from './wa-crypto.js';
 
 // Audio transcription (27-audio-transcription, AD-046). The setting is one row per workspace; the
 // transcript lives in `messages.payload.transcript`; the provider call happens in the worker's
@@ -424,7 +425,7 @@ export async function autoTranscription(
 
 export interface TranscribeCall {
   kind: 'call';
-  conn: { preset: string; baseUrl: string; apiKey: string | null };
+  conn: Connection;
   connectionId: string;
   model: string;
   key: string;
@@ -495,17 +496,8 @@ export async function prepareTranscription(
         (await audioSecondsThisMonth(tx, job.workspaceId, conn.id)) +
         (await audioSecondsInFlight(tx, job.workspaceId, m.id));
       if (limit <= 0 || used >= limit * 60) return fail('audio_budget_exhausted');
-      let apiKey: string | null = null;
-      if (conn.apiKey) {
-        try {
-          apiKey = cipher
-            .decrypt(conn.apiKey, `ai_connections:${conn.id}:api_key`)
-            .toString('utf8');
-        } catch (err) {
-          if (!(err instanceof AuthKeyUnreadableError)) throw err;
-          return fail('ai_key_unreadable');
-        }
-      }
+      const opened = openConnection(cipher, conn);
+      if (!opened) return fail('ai_key_unreadable');
       // reserved until the result is written (writeTranscript replaces the whole transcript)
       await tx
         .update(messages)
@@ -515,7 +507,7 @@ export async function prepareTranscription(
         .where(eq(messages.id, m.id));
       return {
         kind: 'call',
-        conn: { preset: conn.preset, baseUrl: conn.baseUrl, apiKey },
+        conn: opened,
         connectionId: conn.id,
         model: setting.model,
         key: media.key,

@@ -53,7 +53,7 @@ async function play(
   } as unknown as AiClient;
   const r = await runBotTurn({
     client,
-    conn: { preset: 'custom', baseUrl: 'http://x', apiKey: 'k' },
+    conn: { preset: 'custom', baseUrl: 'http://x', apiKey: 'k', publicOnly: false },
     request: {
       model: 'm',
       messages: [

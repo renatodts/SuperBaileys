@@ -80,6 +80,14 @@ describe('normalizeBaseUrl (criteria 6, 8)', () => {
     expect(normalizeBaseUrl('https://8.8.8.8/v1', [])).toBe('https://8.8.8.8/v1');
   });
 
+  it('refuses the names of the installation for a workspace (131 criterion 4)', () => {
+    const of = (u: string) => code(() => normalizeBaseUrl(u, [], ['litellm']));
+    expect(of('http://litellm:4000/v1')).toBe('invalid_url');
+    expect(of('https://litellm/v1')).toBe('blocked_url');
+    expect(of('https://LiteLLM./v1')).toBe('blocked_url');
+    expect(of('https://ai.example.com/v1')).toBe('ok');
+  });
+
   it('parses AI_PRIVATE_HOSTS', () => {
     expect(parsePrivateHosts(' litellm, Ollama ,,')).toEqual(['litellm', 'ollama']);
     expect(parsePrivateHosts(undefined)).toEqual([]);
@@ -136,6 +144,7 @@ describe('client against a fake provider', () => {
     preset: 'custom',
     baseUrl: p.url,
     apiKey: 'sk-test-SECRET-1234',
+    publicOnly: false,
     ...over,
   });
 
@@ -144,6 +153,25 @@ describe('client against a fake provider', () => {
   });
   afterAll(async () => {
     await p.close();
+  });
+
+  it('never reaches a listed host on a connection of a workspace (131 criterion 5)', async () => {
+    const port = new URL(p.url).port;
+    const client = createAiClient({
+      privateHosts: ['127.0.0.1', 'inside.test'],
+      timeoutMs: 1000,
+      resolve: ((_h: string, _o: unknown, cb: (e: null, a: object[]) => void) =>
+        cb(null, [{ address: '127.0.0.1', family: 4 }])) as never,
+    });
+    const ask = (baseUrl: string, publicOnly: boolean) =>
+      codeOf(client.describeModels({ preset: 'openai', apiKey: null, baseUrl, publicOnly }));
+    const path = new URL(p.url).pathname.replace(/\/$/, '');
+    // by address, and by a name that points inside, also after the platform opened a socket to it
+    for (const host of ['127.0.0.1', 'inside.test']) {
+      expect(await ask(`http://${host}:${port}${path}`, false)).toBe('ok');
+      expect(await ask(`http://${host}:${port}${path}`, true)).toBe('blocked_url');
+    }
+    expect(await ask(`https://inside.test:${port}${path}`, true)).toBe('blocked_url');
   });
 
   it('lists models sorted, with the key only in the Authorization header (criteria 7, 37)', async () => {
@@ -242,13 +270,13 @@ describe('client against a fake provider', () => {
     expect(JSON.stringify(body)).not.toContain('SECRET');
     expect(
       chatBody(
-        { preset: 'anthropic', baseUrl: '', apiKey: null },
+        { preset: 'anthropic', baseUrl: '', apiKey: null, publicOnly: false },
         { model: 'm', messages: [], maxTokens: 1, temperature: 1.5 },
       ).temperature,
     ).toBe(1);
     expect(
       chatBody(
-        { preset: 'openai', baseUrl: '', apiKey: null },
+        { preset: 'openai', baseUrl: '', apiKey: null, publicOnly: false },
         { model: 'm', messages: [], maxTokens: 9, temperature: 0.3 },
       ),
     ).toMatchObject({ max_completion_tokens: 9, temperature: 0.3 });
@@ -344,7 +372,12 @@ describe('client against a fake provider', () => {
     const dead = createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 1000 });
     expect(
       await codeOf(
-        dead.describeModels({ preset: 'custom', baseUrl: 'http://127.0.0.1:1/v1', apiKey: null }),
+        dead.describeModels({
+          preset: 'custom',
+          baseUrl: 'http://127.0.0.1:1/v1',
+          apiKey: null,
+          publicOnly: false,
+        }),
       ),
     ).toBe('ai_unreachable');
   });
@@ -411,7 +444,7 @@ describe('transcribe (27-audio-transcription criteria 4, 9, 12)', () => {
   afterAll(async () => {
     await p.close();
   });
-  const conn = { preset: 'groq', baseUrl: '', apiKey: 'gsk-SECRET-1234' };
+  const conn = { preset: 'groq', baseUrl: '', apiKey: 'gsk-SECRET-1234', publicOnly: false };
   const req = {
     model: 'whisper-large-v3-turbo',
     file: Buffer.from('OggS-fake-audio'),
@@ -465,6 +498,7 @@ describe('Mistral preset (39-mistral-preset criteria 1-5)', () => {
     preset: 'mistral',
     baseUrl: 'https://api.mistral.ai/v1',
     apiKey: 'mk-SECRET-1234',
+    publicOnly: false,
   };
   const req = {
     model: 'voxtral-mini-latest',
@@ -558,7 +592,7 @@ describe('Mistral transcription over the wire (39-mistral-preset criterion 3)', 
     });
     const ai = createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 1000 });
     const r = await ai.transcribe(
-      { preset: 'mistral', baseUrl: p.url, apiKey: 'mk-SECRET-1234' },
+      { preset: 'mistral', baseUrl: p.url, apiKey: 'mk-SECRET-1234', publicOnly: false },
       {
         model: 'voxtral-mini-latest',
         file: Buffer.from('OggS'),
@@ -581,7 +615,7 @@ describe('Mistral transcription over the wire (39-mistral-preset criterion 3)', 
     const ai = createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 1000 });
     const err = await ai
       .transcribe(
-        { preset: 'mistral', baseUrl: p.url, apiKey: 'k' },
+        { preset: 'mistral', baseUrl: p.url, apiKey: 'k', publicOnly: false },
         { model: 'x', file: Buffer.from('OggS'), fileName: 'audio.ogg', mimetype: 'audio/ogg' },
       )
       .catch((e: unknown) => e);
@@ -597,7 +631,7 @@ describe('Mistral transcription over the wire (39-mistral-preset criterion 3)', 
     const ai = createAiClient({ privateHosts: ['127.0.0.1'], timeoutMs: 1000 });
     const err = await ai
       .chat(
-        { preset: 'mistral', baseUrl: p.url, apiKey: 'k' },
+        { preset: 'mistral', baseUrl: p.url, apiKey: 'k', publicOnly: false },
         { model: 'x', messages: [{ role: 'user', content: 'oi' }], maxTokens: 10 },
       )
       .catch((e: unknown) => e);
@@ -619,6 +653,7 @@ describe('Cloudflare Workers AI preset (42-cloudflare-preset criteria 1-6)', () 
     preset: 'cloudflare',
     baseUrl: `${p.url.replace(/\/v1$/, '')}/ai/v1`,
     apiKey: 'cf-SECRET-TOKEN-9999',
+    publicOnly: false,
   });
   const req = {
     model: '@cf/openai/whisper-large-v3-turbo',

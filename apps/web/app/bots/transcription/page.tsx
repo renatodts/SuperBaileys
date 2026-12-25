@@ -1,13 +1,9 @@
 import { redirect } from 'next/navigation';
-import { canWork } from '../../../lib/brand';
 import { requireMe } from '../../../lib/server';
-import { TranscriptionSettings } from './settings';
 
 export const dynamic = 'force-dynamic';
 
+/** The transcription left Bots for Settings › AI connections (131 criterion 11); old links still open it. */
 export default async function TranscriptionPage() {
-  const me = await requireMe();
-  // 27-audio-transcription criterion 1: workspace admins, like AI agents
-  if (!canWork(me) || !me.canManageTeam) redirect('/');
-  return <TranscriptionSettings me={me} />;
+  redirect((await requireMe()).canManageTeam ? '/settings/ai?tab=transcription' : '/');
 }

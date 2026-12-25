@@ -33,6 +33,7 @@ import {
   checkTokensLeft,
   countedCalls,
   MESSAGE_MAX,
+  openConnection,
   readsImages,
   TRANSCRIPT_MAX,
   useConnection,
@@ -105,7 +106,7 @@ import {
 import { type Earlier, earlierOf } from './service-border.js';
 import { withTenant } from './tenant.js';
 import { audioNotReady, transcriptText } from './transcription.js';
-import { type AuthCipher, AuthKeyUnreadableError } from './wa-crypto.js';
+import type { AuthCipher } from './wa-crypto.js';
 
 // The "AI chat" turn (16-ai-step, AD-036). The worker's `bot-ai` job calls `prepareAiTurn`,
 // then the model outside any transaction, then `recordBotUsage` and `applyAiTurn`, which applies
@@ -261,20 +262,13 @@ export async function agentConnection(
     .where(eq(aiConnections.id, aiAgent.connectionId));
   if (!conn) return { code: 'ai_unreachable' };
   if (!aiAgent.model.trim()) return { code: 'no_model' };
-  let apiKey: string | null = null;
-  if (conn.apiKey) {
-    try {
-      apiKey = cipher.decrypt(conn.apiKey, `ai_connections:${conn.id}:api_key`).toString('utf8');
-    } catch (err) {
-      if (!(err instanceof AuthKeyUnreadableError)) throw err;
-      return { code: 'ai_key_unreadable' };
-    }
-  }
+  const opened = openConnection(cipher, conn);
+  if (!opened) return { code: 'ai_key_unreadable' };
   const budget = conn.monthlyTokensPerWorkspace;
   const used = budget > 0 ? await usedThisMonth(tx, workspaceId, conn.id) : 0;
   if (used >= budget) return { code: 'ai_budget' };
   return {
-    conn: { preset: conn.preset, baseUrl: conn.baseUrl, apiKey },
+    conn: opened,
     photoTokensLeft: Math.ceil(budget * PHOTO_BUDGET_SHARE) - used,
     checkTokensLeft: checkTokensLeft(budget, used),
     readsImages: readsImages(aiAgent, conn),

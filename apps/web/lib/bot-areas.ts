@@ -2,15 +2,7 @@ import type { Translate } from './i18n';
 
 /** One page of Bots. */
 export type BotPage =
-  | 'flows'
-  | 'agents'
-  | 'skills'
-  | 'knowledge'
-  | 'tools'
-  | 'mcp'
-  | 'credentials'
-  | 'transcription'
-  | 'reports';
+  'flows' | 'agents' | 'skills' | 'knowledge' | 'tools' | 'mcp' | 'credentials' | 'reports';
 
 export interface BotArea {
   id: 'flows' | 'ai' | 'integrations' | 'reports';
@@ -42,7 +34,6 @@ export function botAreas(tr: Translate): BotArea[] {
     area('integrations', tr('bots.integrations'), [
       { id: 'mcp', label: tr('bots.externalTools'), href: '/bots/mcp' },
       { id: 'credentials', label: tr('common.credentials'), href: '/bots/credentials' },
-      { id: 'transcription', label: tr('bots.transcription'), href: '/bots/transcription' },
     ]),
     area('reports', tr('bots.reports'), [
       { id: 'reports', label: tr('bots.reports'), href: '/bots/reports' },

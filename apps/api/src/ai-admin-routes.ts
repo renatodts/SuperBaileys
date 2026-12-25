@@ -32,6 +32,7 @@ export interface AiAdminContext {
   authed: <T>(
     fn: (req: FastifyRequest, reply: FastifyReply, auth: Auth) => Promise<T>,
   ) => (req: FastifyRequest, reply: FastifyReply) => Promise<T | FastifyReply>;
+  scoped: <T>(auth: Auth, fn: (tx: Tx) => Promise<T>) => Promise<T>;
   idParam: (req: FastifyRequest) => string;
   ownerDb: Db;
   redis: Redis;
@@ -88,6 +89,8 @@ export function registerAiAdminRoutes(app: FastifyInstance, c: AiAdminContext): 
 
   registerAiConnectionRoutes(app, {
     superAdmin,
+    authed: c.authed,
+    scoped: c.scoped,
     idParam,
     ownerDb,
     redis,
