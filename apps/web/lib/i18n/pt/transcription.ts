@@ -32,7 +32,7 @@ export const transcription: Record<keyof typeof en, string> = {
   audioTranscription: 'Transcrição de áudio',
   transcribeAudio: 'Transcrever áudios',
   doesntTranscribeAudio: ' (não transcreve áudio)',
-  eGWhisperLargeV3Turbo: 'ex.: whisper-large-v3-turbo',
+  eGWhisperLargeV3Turbo: 'Ex.: whisper-large-v3-turbo',
   noAiConnectionsYet: 'Adicione uma conexão de IA para transcrever áudios.',
   addConnection: 'Abrir Conexões de IA',
   thisProviderDoesntOfferAudioTranscription:

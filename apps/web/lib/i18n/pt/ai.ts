@@ -97,7 +97,8 @@ export const ai: Record<keyof typeof en, string> = {
   tagsTheAiCanUse: 'Etiquetas que a IA pode usar',
   searchTag: 'Buscar etiqueta',
   skills: 'Skills',
-  couldntListThisConnectionsModels: 'Não foi possível listar os modelos desta conexão.',
+  couldntListThisConnectionsModels:
+    'Não foi possível listar os modelos desta conexão. Digite o nome do modelo.',
   noModel: 'sem modelo',
   eGGpt4oMini: 'Ex.: gpt-4o-mini',
   eGYouAreTheStores: 'Ex.: Você é o vendedor da loja. Responda em português, com frases curtas.',

@@ -29,7 +29,12 @@ export function comboRows(groups: readonly ComboGroup[], query: string | null): 
 }
 
 /** The option marked before any arrow: the value itself, else the first one found for what was typed. */
-export function comboStart(options: readonly string[], value: string, query: string | null) {
-  const same = options.indexOf(value);
-  return same >= 0 || !query?.trim() || options.length === 0 ? same : 0;
+export function comboStart(
+  options: readonly string[],
+  value: string,
+  query: string | null,
+  same: (a: string, b: string) => boolean = Object.is,
+) {
+  const at = options.findIndex((o) => same(o, value));
+  return at >= 0 || !query?.trim() || options.length === 0 ? at : 0;
 }

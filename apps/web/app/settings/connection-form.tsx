@@ -14,7 +14,7 @@ import {
   presetAddress,
 } from '../../lib/ai';
 import { ApiError, api } from '../../lib/client';
-import { offTheList } from '../../lib/models';
+import { modelUse, offTheList } from '../../lib/models';
 import { addressExample, providerName } from '../../lib/server-text';
 import { FormDialog } from '../form-dialog';
 import { useT } from '../i18n';
@@ -250,7 +250,7 @@ export function ConnectionForm({
                 describedBy="image-models-help"
                 {...(listed
                   ? {
-                      suggestions: chipsOf(list.models),
+                      suggestions: chipsOf(list.models.filter((m) => modelUse(m) === 'chat')),
                       validate: (m: string) =>
                         offTheList(m, list.models, 'chat') ? tr('ai.modelNotOnTheList') : null,
                     }

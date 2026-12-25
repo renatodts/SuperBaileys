@@ -94,7 +94,8 @@ export const ai = {
   tagsTheAiCanUse: 'Tags the AI can use',
   searchTag: 'Search tag',
   skills: 'Skills',
-  couldntListThisConnectionsModels: "Couldn't list this connection's models.",
+  couldntListThisConnectionsModels:
+    "Couldn't list this connection's models. Type the model's name.",
   noModel: 'no model',
   eGGpt4oMini: 'E.g. gpt-4o-mini',
   eGYouAreTheStores: "E.g. You are the store's salesperson. Answer in English, in short sentences.",

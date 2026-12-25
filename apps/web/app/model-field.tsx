@@ -4,7 +4,7 @@ import { ComboBox } from '@superbaileys/ui';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { aiErrorText } from '../lib/ai';
 import { ApiError, api } from '../lib/client';
-import { type ModelUse, modelGroups, offTheList } from '../lib/models';
+import { type ModelUse, modelGroups, offTheList, sameModel } from '../lib/models';
 import { useT } from './i18n';
 import { Hint } from './ui';
 
@@ -134,6 +134,7 @@ export function ModelField({
           value={value}
           onChange={onChange}
           groups={modelGroups(tr, list.models, use)}
+          same={sameModel}
           listLabel={tr('ai.showModels')}
           empty={(typed) => failure ?? tr(typed ? 'ai.noModelFound' : 'ai.noModelsToShow')}
           loading={list.loading}

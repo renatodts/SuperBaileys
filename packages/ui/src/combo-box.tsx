@@ -26,6 +26,8 @@ export interface ComboBoxProps {
   groups: readonly ComboGroup[];
   /** Accessible name of the list and of the button that opens it. */
   listLabel: string;
+  /** Two ways of writing one option, to mark the current one. Default: the same text. */
+  same?: (a: string, b: string) => boolean;
   /** In place of the list when it has nothing to show; `typed`: because of what was typed. */
   empty: (typed: boolean) => ReactNode;
   loading?: boolean;
@@ -48,6 +50,7 @@ export function ComboBox({
   onChange,
   groups,
   listLabel,
+  same = Object.is,
   empty,
   loading,
   onOpenChange,
@@ -71,7 +74,7 @@ export function ComboBox({
   const [moved, setMoved] = useState<number | null>(null);
   const rows = open ? comboRows(groups, query) : [];
   const options = rows.flatMap((g) => g.options);
-  const active = moved ?? comboStart(options, value, query);
+  const active = moved ?? comboStart(options, value, query, same);
   const marked = options[active];
 
   const show = (on: boolean) => {
@@ -101,7 +104,13 @@ export function ComboBox({
     // a shorter list under the box is better than a whole one over the rest of the form
     const under = view.top + view.height - at.bottom - 14;
     const height = under >= MIN_UNDER_PX ? Math.min(el.offsetHeight, under) : el.offsetHeight;
-    const p = placeList(at, { width: el.offsetWidth, height }, view);
+    // over the box it also leaves the field's name in sight
+    const top = field.current?.labels?.[0]?.getBoundingClientRect().top ?? at.top;
+    const p = placeList(
+      { left: at.left, top, bottom: at.bottom },
+      { width: el.offsetWidth, height },
+      view,
+    );
     el.style.left = `${p.left}px`;
     el.style.top = `${p.top}px`;
     el.style.maxHeight = `${p.maxHeight}px`;
@@ -243,6 +252,8 @@ export function ComboBox({
         <div
           ref={list}
           popover="manual"
+          // a box that scrolls is a stop of Tab by itself: the focus would go in and be lost
+          tabIndex={-1}
           className="ui-combo-list"
           onMouseDown={(e) => e.preventDefault()}
         >
@@ -284,7 +295,7 @@ export function ComboBox({
                         role="option"
                         tabIndex={-1}
                         aria-selected={i === active}
-                        className={o === value ? 'current' : undefined}
+                        className={same(o, value) ? 'current' : undefined}
                         onClick={() => pick(o)}
                       >
                         {o}

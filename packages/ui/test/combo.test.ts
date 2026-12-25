@@ -29,6 +29,7 @@ describe('the list of a combo box', () => {
     expect(comboStart(all, 'a', 'a')).toBe(1);
     expect(comboStart(all, 'a-', 'a-')).toBe(0);
     expect(comboStart(all, '', '')).toBe(-1);
+    expect(comboStart(all, 'B', null, (x, y) => x === y.toLowerCase())).toBe(2);
   });
 });
 

@@ -7,7 +7,10 @@ rows, one line of help, the wording. Left out: a new help under "Models that acc
 photos (5, 12); a pick in the connection's form counts as a change (11); no list while its address or key is edited (11). Its note on more
 than 500 models: the cut goes to 2000.
 
-**Review:** sent with this commit.
+**Review:** a fresh code reviewer (2 findings) and a fresh visual reviewer (3).
+**Fix pass:** done - Tab leaves the open list for the next field; a saved `models/x` is marked in the list; over the box the list leaves the field's
+name in sight; only conversation models are suggested as the ones that accept images; the failed list says to type the name. The empty box while
+loading, on the phone, was a picture taken before the skeleton shows.
 **Side effects check:** access, error texts, screen, copy, docs - none missing.
 **Docs check:** `docs/user-guide.md`, `docs/patterns/web.md`, `.specs/ui-guidelines.md`, the `AGENTS.md` of `packages/ui`, `packages/ai`, `apps/web` and
 `apps/api` - the field and `ComboBox` added.
