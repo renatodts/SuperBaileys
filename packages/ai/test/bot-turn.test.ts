@@ -157,6 +157,44 @@ describe('runBotTurn', () => {
     expect(down).not.toContain('Loja virtual');
   });
 
+  describe('photos of the store (130-send-product-photo)', () => {
+    const tools = ['hand_off', 'search_products', 'send_product_photo'];
+    const photo = (n: number) => call('send_product_photo', { photo: `https://x/${n}.jpg` });
+    const wrong = (is: boolean) =>
+      says('', call('verdict', { problems: [{ what: 'Erro.' }], wrong_photo: is }));
+    const sent = async (script: Said[]) => {
+      const { r, asked } = await play(script, {}, tools);
+      return { photos: r.photos, text: r.answer.text, asked };
+    };
+
+    it('leave with the answer, and with words of their own when it has none', async () => {
+      expect(await sent([says('', photo(1), photo(1), photo(2)), says('Olha só!')])).toMatchObject({
+        photos: ['https://x/1.jpg', 'https://x/2.jpg'],
+        text: 'Olha só!',
+      });
+      expect(await sent([says('', photo(1)), says(''), says('')])).toMatchObject({
+        photos: ['https://x/1.jpg'],
+        text: 'Aqui está a foto.',
+      });
+    });
+
+    it('stay through a correction, unless the photo is the wrong one or a person takes over', async () => {
+      const first = [says('', photo(1)), says(PRICE)];
+      const stays = await sent([...first, wrong(false), says('Fica R$ 89,00.')]);
+      expect(stays.photos).toEqual(['https://x/1.jpg']);
+      const other = await sent([...first, wrong(true), says('', photo(2)), says('Esta aqui.')]);
+      expect(other.photos).toEqual(['https://x/2.jpg']);
+      expect(other.asked[3]?.messages.at(-1)?.content).toContain('não vão mais');
+      // keeping the text keeps no refused photo, nor words that show one
+      const kept = await sent([...first, wrong(true), says('', photo(2)), says('MANTER')]);
+      expect(kept).toMatchObject({ photos: ['https://x/2.jpg'], text: PRICE });
+      const shows = says('Segue a foto! Custa R$ 99,00.');
+      const none = await sent([says('', photo(1)), shows, wrong(true), says('MANTER')]);
+      expect(none).toMatchObject({ photos: [], text: HAND_OFF_TEXT });
+      expect((await sent([...first, wrong(false), new Error('boom')])).photos).toEqual([]);
+    });
+  });
+
   it('checks nothing once the month is nearly spent (6)', async () => {
     const { r, asked } = await play([says(PRICE)], { tokensLeft: 15 });
     expect(asked).toHaveLength(1);

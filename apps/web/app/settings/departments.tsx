@@ -15,6 +15,7 @@ import {
 } from '../../lib/departments';
 import type { Translate } from '../../lib/i18n';
 import { joinNames } from '../../lib/join-names';
+import { numbersHref } from '../../lib/numbers';
 import { useT } from '../i18n';
 import { ErrorLine, Hint, Modal, MoreMenu } from '../ui';
 import { AddButton, Rows } from './parts';
@@ -285,7 +286,7 @@ function DepartmentDialog({
         {department && (
           <p className="muted">
             {tr('settings.numbersOfTheDepartment')}{' '}
-            <a href="/numbers">
+            <a href={numbersHref(workspaceId)}>
               {department.numbers.map((n) => n.label).join(', ') || tr('departments.noNumbers')}
             </a>
             {department.bot && (

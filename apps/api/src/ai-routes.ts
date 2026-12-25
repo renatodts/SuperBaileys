@@ -19,6 +19,7 @@ import {
   isRouteCall,
   linksIn,
   maskSecrets,
+  productPhotos,
   productSearch,
   readAiAnswer,
   type ShopLook,
@@ -512,6 +513,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           }),
         );
       };
+      const photo = shop ? productPhotos({ look: shop }) : null;
       const loop = await runBotTurn({
         client,
         conn: prepared.used.conn,
@@ -530,14 +532,14 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           currency: setup.currency,
           io: withLinks(toolIo(body.workspaceId, links, setup.settings), links),
           knowledge: async (q) => ({ content: await knowledge(q), ok: true }),
-          ...(shop ? { products: productSearch(shop) } : {}),
+          ...(shop && photo ? { products: productSearch(shop), photo: photo.send } : {}),
           mcp: testMcp.exec,
         }),
         onCall: record,
         retryDelayMs: 0,
         testing: true,
         ...(agent.checkReplies
-          ? { check: checkOf(prepared.checkTokens, prepared.mcp, knowledge, record, shop) }
+          ? { check: checkOf(prepared.checkTokens, prepared.mcp, knowledge, record, shop, photo) }
           : {}),
       }).finally(async () => {
         await testMcp.close();
@@ -677,6 +679,7 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           }),
         );
       };
+      const photo = shop ? productPhotos({ look: shop }) : null;
       const loop = await runBotTurn({
         client,
         conn: call.conn,
@@ -695,14 +698,14 @@ export function registerAiRoutes(app: FastifyInstance, c: AiRouteContext): void 
           currency: call.currency,
           io,
           knowledge: async (q) => ({ content: await knowledge(q), ok: true }),
-          ...(shop ? { products: productSearch(shop) } : {}),
+          ...(shop && photo ? { products: productSearch(shop), photo: photo.send } : {}),
           mcp: testMcp.exec,
         }),
         onCall: record,
         retryDelayMs: 0,
         testing: true,
         ...(call.checkTokensLeft !== undefined
-          ? { check: checkOf(call.checkTokensLeft, call.mcp, knowledge, record, shop) }
+          ? { check: checkOf(call.checkTokensLeft, call.mcp, knowledge, record, shop, photo) }
           : {}),
       }).finally(async () => {
         await testMcp.close();
@@ -826,12 +829,14 @@ const checkOf = (
   knowledge: (query: string) => Promise<string>,
   onCall: (usage: CallUsage) => Promise<void>,
   shop: ShopLook | undefined,
+  photo: { drop: () => void } | null,
 ): NonNullable<BotTurnInput['check']> => ({
   tokensLeft,
   readOnlyMcp: new Set(mcp.filter((e) => e.readOnly).map((e) => e.modelName)),
   knowledge,
   onCall,
   ...(shop ? { shop } : {}),
+  ...(photo ? { dropPhotos: photo.drop } : {}),
 });
 
 /** Search results become readable links of the same test (criterion 26a). */

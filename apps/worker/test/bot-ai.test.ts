@@ -366,6 +366,107 @@ describe('the AI step in the worker', () => {
     }
   });
 
+  it('sends the photo of a product as an image before the answer (130 criteria 1, 2, 3)', async () => {
+    const webp = Buffer.from(
+      'UklGRoAAAABXRUJQVlA4IHQAAADwBwCdASp4AKAAPpFIoUylpCMiIGgAsBIJaW7hdVECXAfgAAA7odVSbJiHVUmyYh1VJsmIdVSbJiHVUmyYh1VJsmIdVSbJhYAA/v6Wb//+sr+ZX8yv98j//xu3GG++vSwuV9W/99Kohnqfd+sNaMzQgAAAAA==',
+      'base64',
+    );
+    const files = createServer((req, res) => {
+      res.statusCode = req.url === '/vela.webp' ? 200 : 404;
+      res.end(webp);
+    });
+    await new Promise<void>((r) => files.listen(0, '127.0.0.1', r));
+    const photo = `http://127.0.0.1:${(files.address() as AddressInfo).port}/vela.webp`;
+    const sim = await startSimStore();
+    const mug = sim.state.products.find((x) => x.imageUrl?.endsWith('caneca.jpg'));
+    if (mug) mug.imageUrl = photo;
+    const storeCipher = createSecretCipher('y'.repeat(40), 'stores/v1');
+    const storeId = randomUUID();
+    await withSystem(owner.db, async (tx) => {
+      await tx
+        .update(schema.aiAgents)
+        .set({ tools: ['search_products'] })
+        .where(eq(schema.aiAgents.id, aiAgentId));
+      await tx.insert(schema.stores).values({
+        id: storeId,
+        workspaceId: number.workspaceId,
+        baseUrl: sim.baseUrl,
+        readKey: storeCipher.encrypt(Buffer.from(SIM_READ_KEY), `stores:${storeId}:read_key`),
+        active: true,
+      });
+    });
+    const stored = new Map<string, Buffer>();
+    const failed: string[] = [];
+    const turn = async () => {
+      const args = { photo };
+      const messages = [
+        {
+          role: 'assistant',
+          content: null,
+          tool_calls: [
+            {
+              id: 'c1',
+              type: 'function',
+              function: { name: 'send_product_photo', arguments: JSON.stringify(args) },
+            },
+          ],
+        },
+        { role: 'assistant', content: 'O que achou?' },
+      ];
+      provider.on('/chat/completions', () => ({
+        json: {
+          choices: [{ message: messages.shift() }],
+          usage: { prompt_tokens: 5, completion_tokens: 5 },
+        },
+      }));
+      provider.requests.length = 0;
+      const p = phone();
+      const job = await direct(p, 'me mostra a caneca?');
+      expect(
+        await processBotAi(app.db, job, {
+          ...options(),
+          store: {
+            cipher: storeCipher,
+            client: { mode: 'test', simHosts: ['127.0.0.1'], timeoutMs: 1000 },
+          },
+          productPhotos: {
+            store: { put: async (key, body) => void stored.set(key, Buffer.from(body)) },
+            onFail: (_workspace, code) => failed.push(code),
+          },
+        }),
+      ).toMatchObject({ status: 'reply' });
+      const jobs = await queue(waSendQueueName(number.id)).getJobs(['prioritized', 'waiting']);
+      const told = JSON.parse(provider.requests[1]?.body ?? '{}').messages.at(-1).content;
+      return { told, sent: jobs.filter((j) => j.data.to.startsWith(p)).map((j) => j.data) };
+    };
+    try {
+      const { told, sent } = await turn();
+      expect(told).toContain('vai para o cliente antes da sua resposta');
+      const [image, text] = sent.sort((a, b) => Number(!a.media) - Number(!b.media));
+      expect(sent).toHaveLength(2);
+      expect(image.text).toBe('Caneca de cerâmica (300 ml)');
+      expect(image.media).toMatchObject({ kind: 'image', mimetype: 'image/jpeg' });
+      expect(stored.get(image.media.key)?.subarray(0, 2).toString('hex')).toBe('ffd8');
+      expect(text.text).toBe('O que achou?');
+
+      await new Promise((r) => files.close(r));
+      const down = await turn();
+      expect(down.told).toContain('a foto não foi enviada');
+      expect(down.sent.map((s) => s.text)).toEqual(['O que achou?']);
+      expect(failed).toEqual(['http_unreachable']);
+    } finally {
+      files.close();
+      await withSystem(owner.db, async (tx) => {
+        await tx.delete(schema.stores).where(eq(schema.stores.id, storeId));
+        await tx
+          .update(schema.aiAgents)
+          .set({ tools: [] })
+          .where(eq(schema.aiAgents.id, aiAgentId));
+      });
+      await sim.close();
+    }
+  });
+
   it('two provider failures hand off as ai_error, each call metered (18)', async () => {
     provider.on('/chat/completions', { status: 500, json: { error: { message: 'boom' } } });
     const job = await direct(phone(), 'oi');

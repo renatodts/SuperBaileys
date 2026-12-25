@@ -192,6 +192,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-136 - A flow going round says a message once for each customer message and then waits at the AI step; an AI that comes back with something new to do goes on
 - AD-140 - An AI agent knows a store's product by its public data and the stock as yes or no for one quantity a turn; the store rules the list price when an answer is checked
 - AD-144 - Settings: one subject is in one place (the default brand is picked in Brand and domain); on a workspace's domain Platform only shows the way to the main address, never opens
+- AD-150 - A bot sends the photo of a store's product as a message of its turn, before the texts: only a photo of what the store sells now, made ready while the tool runs, up to 3 an answer
 - AD-141 - A store product's name comes with the store's current photo (`ProductPhoto`), opened from the store's address and never stored; an order's line gets it only when its name and variant leave no doubt
 - AD-143 - A sale made in the store's panel is of the user its seller is linked to: by the e-mail of the store's list (`GET /team`), or by an admin, whose choice wins
 - AD-149 - An online store sells in the platform's currency, any of the 12: compared on every read, held while the store is on; an order keeps its own; in another currency its sales start over

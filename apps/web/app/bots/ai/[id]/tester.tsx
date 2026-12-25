@@ -8,6 +8,7 @@ import {
   type ChatResult,
   type ReplyCheck,
   toolLineText,
+  toolPhoto,
 } from '../../../../lib/ai';
 
 import { ApiError, api } from '../../../../lib/client';
@@ -17,12 +18,15 @@ import type { Translate } from '../../../../lib/i18n';
 import type { McpPick } from '../../../../lib/mcp';
 import { useT } from '../../../i18n';
 import { CheckLine } from '../../check-line';
+import { ToolPhoto } from '../../tool-photo';
 
 interface Line {
   who: 'bot' | 'customer' | 'system' | 'tool' | 'checked';
   text: string;
   check?: ReplyCheck;
   meta?: string;
+  /** The product photo that a tool would send. */
+  photo?: string;
 }
 
 interface Turn {
@@ -101,6 +105,7 @@ export function AiTester({
         const used: Line[] = (r.tools ?? []).map((t) => ({
           who: 'tool',
           text: toolLineText(tr, t),
+          ...toolPhoto(t),
         }));
         setLines((l) => [
           ...l,
@@ -122,6 +127,7 @@ export function AiTester({
         const used: Line[] = (r.tools ?? []).map((t) => ({
           who: 'tool',
           text: toolLineText(tr, t),
+          ...toolPhoto(t),
         }));
         setLines((l) => [...l, ...used, { who: 'system', text: aiFailureText(tr, r) }]);
         setTurns(asked);
@@ -178,6 +184,7 @@ export function AiTester({
           ) : (
             <div key={`${i.toString()}-${l.who}`} className={`tline ${l.who}`}>
               {l.text}
+              {l.photo && <ToolPhoto url={l.photo} />}
               {l.meta && <small className="tline-meta">{l.meta}</small>}
             </div>
           ),

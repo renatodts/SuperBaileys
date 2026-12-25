@@ -776,6 +776,7 @@ label.waiting-pick {
 .ai-inactive.first {
   margin-top: 0;
 }
+.ai-inactive + .ai-inactive,
 .ai-inactive + .bot-box {
   margin-top: 0;
 }

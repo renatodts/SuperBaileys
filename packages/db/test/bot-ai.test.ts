@@ -3,7 +3,7 @@ import type { Flow } from '@superbaileys/bot-engine';
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { deleteAiAgent } from '../src/ai.js';
-import { botOnInbound, botOnTimeout } from '../src/bot.js';
+import { botOnInbound, botOnTimeout, resumeRun } from '../src/bot.js';
 import {
   createAgent,
   deleteAgent,
@@ -19,7 +19,9 @@ import {
   prepareAiTurn,
   recordBotUsage,
 } from '../src/bot-ai.js';
+import { botSayStep } from '../src/bot-say.js';
 import { createDb, type DbHandle } from '../src/client.js';
+import { fileOnItsWay } from '../src/erasure.js';
 import {
   type Actor,
   type InboundMessage,
@@ -37,6 +39,7 @@ import {
   botRuns,
   contacts,
   conversations,
+  fileDeletions,
   messages,
   users,
   waNumbers,
@@ -348,6 +351,89 @@ describe('S1: the AI step on a real conversation', () => {
       },
     );
     expect(again.sends).toEqual([]);
+  });
+
+  describe('photos of the store go before the answer (130-send-product-photo)', () => {
+    const key = () => `media/${randomUUID()}`;
+    const turn = async (keys: string[]) => {
+      const e = inbound('tem foto?');
+      await ingestInbound(app.db, e);
+      const ai = (await botOnInbound(app.db, e)).schedule.ai;
+      if (!ai) throw new Error('no ai turn queued');
+      const ref = refOf(ai);
+      const photos = keys.map((k, i) => ({
+        clientMessageId: randomUUID(),
+        key: k,
+        mimetype: 'image/jpeg',
+        size: 9,
+        caption: `Vela ${i + 1}`,
+      }));
+      for (const k of keys) await inX((tx) => fileOnItsWay(tx, { workspaceId: id.x }, k));
+      const out = await applyAiTurn(
+        app.db,
+        ref,
+        { aiAgentName: 'Vendas', stepId: 'vendas' },
+        { choice: { kind: 'reply', text: 'Olha só!' }, photos },
+      );
+      return { ref, out };
+    };
+    const read = (sends: { text: string; media?: { key: string } }[]) =>
+      sends.map((s) => [s.text, s.media?.key]);
+
+    it('in order, also when the job is retried, and their files are kept (2, 6)', async () => {
+      const keys = [key(), key()];
+      const { ref, out } = await turn(keys);
+      const all = [
+        ['Vela 1', keys[0]],
+        ['Vela 2', keys[1]],
+        ['Olha só!', undefined],
+      ];
+      expect(read(out.sends)).toEqual(all);
+      expect(read((await inX((tx) => resumeRun(tx, ref)))?.sends ?? [])).toEqual(all);
+      const c = await conv();
+      const bot = (await timeline(c.id)).filter(
+        (m) => m.authorType === 'bot' && m.kind !== 'event',
+      );
+      expect(bot.map((m) => m.kind)).toEqual(['image', 'image', 'text']);
+      expect((await runOf(c.id))?.messagesSent).toBe(1);
+      expect(c.lastMessagePreview).toBe('Olha só!');
+      expect(await withSystem(owner.db, (tx) => tx.select().from(fileDeletions))).toEqual([]);
+
+      // a photo that never left is told to the agent as such
+      await withSystem(owner.db, (tx) =>
+        tx
+          .update(messages)
+          .set({ status: 'failed', failureReason: 'send_failed' })
+          .where(eq(messages.id, bot[1]?.id as string)),
+      );
+      const p = await prepareAiTurn(app.db, cipher, await aiTurnFor('e a outra?'));
+      const told = JSON.stringify(p.kind === 'call' && p.call.messages);
+      expect(told).toContain('[foto que não chegou ao cliente] Vela 2');
+      expect(told).not.toContain('[foto que não chegou ao cliente] Vela 1');
+    });
+
+    it('with their file when each is planned (6)', async () => {
+      await inX((tx) =>
+        updateAgent(tx, actor, mainId, { simulate: { on: true, minSeconds: 5, maxSeconds: 5 } }),
+      );
+      const k = key();
+      const { out } = await turn([k]);
+      expect(out.sends.map((s) => !!s.say)).toEqual([true, true]);
+      const c = await conv();
+      const step = await botSayStep(app.db, {
+        workspaceId: id.x,
+        conversationId: c.id,
+        messageId: out.sends[0]?.say?.messageId as string,
+        step: 'send',
+      });
+      expect(step).toMatchObject({
+        kind: 'send',
+        send: { text: 'Vela 1', media: { key: k, kind: 'image', mimetype: 'image/jpeg' } },
+      });
+      await inX((tx) =>
+        updateAgent(tx, actor, mainId, { simulate: { on: false, minSeconds: 5, maxSeconds: 5 } }),
+      );
+    });
   });
 
   it('a newer customer message discards the older turn (12, 14)', async () => {

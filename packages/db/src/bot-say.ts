@@ -1,6 +1,6 @@
 import { and, desc, eq, gt, inArray, lte, sql } from 'drizzle-orm';
 import { notAutomatic } from './automatic.js';
-import { type BotOutcome, type BotSend, none, owedSchedule } from './bot.js';
+import { type BotOutcome, type BotSend, none, owedSchedule, sendOfRow } from './bot.js';
 import { commitPending, dropPending, mcpOwedOf, pendingOf } from './bot-pending.js';
 import type { Db, Tx } from './client.js';
 import { type Changed, type InboxTenant, type ReadReceipts, takeBotReadReceipts } from './inbox.js';
@@ -252,9 +252,17 @@ export async function moveSaysBehind(
   conversationId: string,
   greetingAt: Date,
 ): Promise<boolean> {
+  const [first] = await tx
+    .select({ at: sql<string | null>`min(${messages.createdAt})` })
+    .from(messages)
+    .where(plannedWhere(conversationId));
+  if (!first?.at) return false;
+  // they keep the order they leave in
   const moved = await tx
     .update(messages)
-    .set({ createdAt: new Date(greetingAt.getTime() + 1) })
+    .set({
+      createdAt: sql`${new Date(greetingAt.getTime() + 1).toISOString()}::timestamptz + (${messages.createdAt} - ${first.at}::timestamptz)`,
+    })
     .where(
       and(
         plannedWhere(conversationId),
@@ -376,15 +384,7 @@ export async function botSayStep(
     if (!plan) return { kind: 'none' };
     const tenant = { workspaceId: c.workspaceId };
     const changed: Changed = { ...tenant, conversationId: c.id };
-    const quoted = (m.payload as { quoted?: BotSend['quoted'] }).quoted;
-    const sendOf = (to: string): BotSend => ({
-      numberId: c.waNumberId,
-      ...tenant,
-      to,
-      text: m.text ?? '',
-      clientMessageId: m.clientMessageId as string,
-      ...(quoted ? { quoted } : {}),
-    });
+    const sendOf = (to: string): BotSend => sendOfRow(c, m, to);
     const runId = (m.payload as { botRunId?: string }).botRunId;
     if (plan.queued) {
       // claimed by a send step that may have stopped before queueing: queue it again, deduped by

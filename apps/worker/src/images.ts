@@ -17,7 +17,7 @@ const MAX_PIXELS = 50_000_000;
 export type PhotoReader = (key: string, signal: AbortSignal) => Promise<Buffer>;
 
 /** `work`, or a rejection as soon as `signal` ends, whether or not `work` listens to it. */
-function until<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+export function until<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const stop = () => reject(new Error('photo timeout'));
     if (signal.aborted) stop();
@@ -27,13 +27,14 @@ function until<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
 }
 
 /**
- * A jpeg, png or webp to a JPEG of at most 1024 px, without the original's metadata. The file came
+ * A jpeg, png or webp to a JPEG of at most 1024 px unless `o` says another size, without the original's metadata. The file came
  * from a stranger: only those formats are read, only from disk, up to 50 megapixels.
  */
 export async function toSmallJpeg(
   input: Buffer,
   signal: AbortSignal,
   binary = 'ffmpeg',
+  o: { side: number; filter?: string; quality: number } = { side: MAX_SIDE, quality: 4 },
 ): Promise<Buffer> {
   const dir = await mkdtemp(join(tmpdir(), 'sb-photo-'));
   try {
@@ -60,7 +61,7 @@ export async function toSmallJpeg(
           '-i',
           inPath,
           '-vf',
-          `scale='min(${MAX_SIDE},iw)':'min(${MAX_SIDE},ih)':force_original_aspect_ratio=decrease`,
+          `scale='min(${o.side},iw)':'min(${o.side},ih)':force_original_aspect_ratio=decrease${o.filter ? `,${o.filter}` : ''}`,
           '-frames:v',
           '1',
           '-map_metadata',
@@ -68,7 +69,7 @@ export async function toSmallJpeg(
           '-c:v',
           'mjpeg',
           '-q:v',
-          '4',
+          String(o.quality),
           '-f',
           'mjpeg',
           'pipe:1',

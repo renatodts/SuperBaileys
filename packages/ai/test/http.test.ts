@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { type HttpAuth, type HttpCall, maskSecrets, sendHttp } from '../src/index.js';
+import { getFile, type HttpAuth, type HttpCall, maskSecrets, sendHttp } from '../src/index.js';
 
 // 51-http-integrations: the call of an HTTP step (criteria 12-14): the network guard, no
 // redirects, time and size limits, and the credential never coming back in the answer.
@@ -162,5 +162,30 @@ describe('sendHttp', () => {
       'x ••• ••• ••• ••• •••',
     );
     expect(mask('a+b.c a b.c aXb.c', 'a b.c')).toBe('••• ••• aXb.c');
+  });
+});
+
+describe('getFile (130-send-product-photo criterion 3)', () => {
+  it('reads the bytes as they are, with no redirect, no error page and no file over the limit', async () => {
+    const file = Buffer.from([0xff, 0xd8, 0x00, 0x80]);
+    const get = (maxBytes = 100) =>
+      getFile(`${base}/a.jpg`, { ...local, accept: 'image/jpeg', maxBytes });
+    handler = (_req, res) => res.end(file);
+    expect(await get()).toMatchObject({ ok: true, body: file });
+    expect(await get(3)).toMatchObject({ ok: false });
+    for (const status of [302, 404]) {
+      handler = (_req, res) => {
+        res.writeHead(status, { location: `${base}/b.jpg` });
+        res.end(file);
+      };
+      expect(await get()).toMatchObject({ ok: false });
+    }
+    expect(seen.every((r) => r.url === '/a.jpg')).toBe(true);
+    expect(
+      await getFile(`${base}/a.jpg`, { accept: '*/*', maxBytes: 9, privateHosts: [] }),
+    ).toMatchObject({
+      ok: false,
+      code: 'blocked_url',
+    });
   });
 });

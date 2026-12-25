@@ -167,6 +167,11 @@ or PNG, as a photo) on the next press.
 
 </details>
 
+### WhatsApp numbers of each workspace
+
+**Devices** shows the numbers of one workspace. With more than one, pick it beside the title; **New number** adds to the
+workspace on screen. A disconnected number of another workspace shows in a notice at the top, with a link to it.
+
 ### Remove a WhatsApp number
 
 **Disconnect** on a number's card in **Devices** only pauses it: the conversations stay, and **Connect** brings it back.
@@ -187,17 +192,17 @@ asks for a typed word before it goes on.
 
 **Settings** has a menu of categories at the side; on a phone, the button at the top opens it.
 
-| Category         | What is in it                                                                | Who sees it                   |
-| ---------------- | ---------------------------------------------------------------------------- | ----------------------------- |
-| My profile       | name, language, read receipts, bot after resolving, signature, password      | everybody, also by their name |
-| Workspace        | its name and its audit log                                                   | workspace admins              |
-| People           | the team and the invitations                                                 | workspace admins              |
-| Service          | departments and quick replies                                                | workspace admins              |
-| Sales            | pipelines, deal fields and the online store                                  | workspace admins              |
-| AI connections   | the AI providers with their keys, their use, and the audio transcription      | workspace admins, super-admin |
-| Brand and domain | the look of the panel and its own address                                    | workspace admins, super-admin |
-| Privacy          | requests about personal data, how long to keep it, who gets it               | workspace admins              |
-| Platform         | accounts, workspaces, AI defaults, audit log, operation mode and currency    | the super-admin               |
+| Category         | What is in it                                                             | Who sees it                   |
+| ---------------- | ------------------------------------------------------------------------- | ----------------------------- |
+| My profile       | name, language, read receipts, bot after resolving, signature, password   | everybody, also by their name |
+| Workspace        | its name and its audit log                                                | workspace admins              |
+| People           | the team and the invitations                                              | workspace admins              |
+| Service          | departments and quick replies                                             | workspace admins              |
+| Sales            | pipelines, deal fields and the online store                               | workspace admins              |
+| AI connections   | the AI providers with their keys, their use, and the audio transcription  | workspace admins, super-admin |
+| Brand and domain | the look of the panel and its own address                                 | workspace admins, super-admin |
+| Privacy          | requests about personal data, how long to keep it, who gets it            | workspace admins              |
+| Platform         | accounts, workspaces, AI defaults, audit log, operation mode and currency | the super-admin               |
 
 The super-admin says in **Platform → Operation mode** how the installation is used: Personal or Workspaces. In Personal there is one workspace, and
 no pickers ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Workspaces, which has everything.
@@ -676,7 +681,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
 - **Store products.** When the workspace's [online store](#products-of-your-online-store) is on, an agent with the default tool **Search store products** looks
   products up in the store while it answers: name, description, current price, page and photo addresses, and whether the
   quantity the customer wants is in stock. It never learns how many units there are, though somebody who asks for one quantity
-  after another can work it out. The bot sends addresses, not the photo itself. Nothing about the customer goes to the store. When the store does not answer, the agent says that someone will confirm.
+  after another can work it out. When the customer asks for a photo or wants to see a product, the agent sends the photo itself as a WhatsApp image, with the product's name under it, before its answer: up to 3 photos an answer. To keep an agent from sending photos, say so in its instructions. In the test chat the photo is only shown. Nothing about the customer goes to the store. When the store does not answer, the agent says that someone will confirm.
 - **Settings → Platform → AI defaults** lets the super-admin choose which tools are on by default for every AI agent (CRM and sales tools
   start off, the others on) and the search limits. Web search stays
   off until a provider is configured. Choose Tavily or a self-hosted SearXNG instance and set

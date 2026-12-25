@@ -278,6 +278,10 @@ export interface ToolLine {
 export const toolLineText = (tr: Translate, t: ToolLine) =>
   `${toolName(tr, { id: t.name, label: t.label })}${t.simulated ? tr('ai.simulated') : ''}: ${t.simulated ? simulatedResult(tr, t) : t.result}`;
 
+/** The photo of a product that a test turn would send (130-send-product-photo criterion 9). */
+export const toolPhoto = (t: ToolLine): { photo?: string } =>
+  t.name === 'send_product_photo' && t.simulated && t.args?.photo ? { photo: t.args.photo } : {};
+
 /** What the workspace's "AI autofill" switches off for every agent (34-ai-extra-tools criterion 7). */
 export const AUTOFILL_TOOL_IDS = ['save_field', 'add_tag', 'remove_tag', 'suggest_tag'];
 

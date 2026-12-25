@@ -269,6 +269,15 @@ button.link {
   border-radius: 4px;
   padding: 4px 10px;
 }
+/* 130-send-product-photo criterion 9: the photo that would go */
+.tline-photo {
+  display: block;
+  width: 120px;
+  max-height: 160px;
+  margin: 6px 0 2px;
+  border-radius: 8px;
+  object-fit: cover;
+}
 /* 114-check-before-answer criterion 10: what the check of the answer did, close to that answer */
 .tline.checked {
   align-self: flex-start;

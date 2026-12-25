@@ -102,6 +102,7 @@ import {
   conversations,
   customFields,
   departments,
+  fileDeletions,
   messages,
   tags,
   waGroups,
@@ -147,12 +148,24 @@ export interface BotSend {
   numberId: string;
   workspaceId: string;
   to: string;
+  /** The message, or the caption of `media`. */
   text: string;
+  /** A photo of the store (AD-150). */
+  media?: { key: string; kind: 'image'; mimetype: string };
   clientMessageId: string;
   /** In a group: the message the reply quotes (25-group-bots criterion 7). */
   quoted?: { id: string; fromMe: boolean; text: string; participant?: string };
   /** "Simulate an attendant" (43-bot-typing, AD-059): sent by `bot.say` jobs, not at once. */
   say?: { conversationId: string; messageId: string; typingAt: string; dueAt: string };
+}
+
+/** A photo ready in the storage to leave with a turn (130-send-product-photo). */
+export interface TurnPhoto {
+  clientMessageId: string;
+  key: string;
+  mimetype: string;
+  size: number;
+  caption: string;
 }
 
 /** The counterpart of a group run (25-group-bots door 2): one participant of the group. */
@@ -744,7 +757,31 @@ export async function applyEffects(
   return touched || changes.length > 0;
 }
 
-/** Stores the turn's bot messages and returns them to queue after the commit (criteria 7, 21). */
+/** A stored bot message as its send: the one place that reads the row, whatever path sends it. */
+export function sendOfRow(
+  c: Pick<Conversation, 'waNumberId' | 'workspaceId'>,
+  m: Pick<Message, 'kind' | 'text' | 'payload' | 'clientMessageId'>,
+  to: string,
+): BotSend {
+  const p = m.payload as {
+    quoted?: BotSend['quoted'];
+    caption?: string;
+    media?: { key: string; mimetype: string };
+  };
+  return {
+    numberId: c.waNumberId,
+    workspaceId: c.workspaceId,
+    to,
+    text: m.text ?? p.caption ?? '',
+    ...(m.kind === 'image' && p.media
+      ? { media: { key: p.media.key, kind: 'image' as const, mimetype: p.media.mimetype } }
+      : {}),
+    clientMessageId: m.clientMessageId as string,
+    ...(p.quoted ? { quoted: p.quoted } : {}),
+  };
+}
+
+/** Stores the turn's bot messages, photos first, and returns them to queue after the commit (criteria 7, 21). */
 async function storeTexts(
   tx: Tx,
   c: Conversation,
@@ -755,28 +792,42 @@ async function storeTexts(
   aiAgentName?: string,
   quoted?: BotSend['quoted'] | null,
   plan?: { typingAt: Date; dueAt: Date }[],
+  photos: readonly TurnPhoto[] = [],
 ): Promise<BotSend[]> {
   const sends: BotSend[] = [];
   const now = new Date();
   let turnId: string | null = null;
-  for (const [i, text] of texts.entries()) {
-    const clientMessageId = crypto.randomUUID();
+  const items = [...photos.map((photo) => ({ photo })), ...texts.map((text) => ({ text }))];
+  for (const [i, item] of items.entries()) {
+    const photo = 'photo' in item ? item.photo : null;
+    const clientMessageId = photo?.clientMessageId ?? crypto.randomUUID();
     const p = plan?.[i];
     turnId ??= clientMessageId;
     // a split group turn quotes only in its first message (43-bot-typing criterion 3b)
-    const q = p && i > 0 ? null : quoted;
+    const q = (p || photos.length > 0) && i > 0 ? null : quoted;
     const id = crypto.randomUUID();
-    await tx.insert(messages).values({
+    const row = {
       id,
       workspaceId: c.workspaceId,
       conversationId: c.id,
       waNumberId: c.waNumberId,
       clientMessageId,
-      direction: 'out',
-      authorType: 'bot',
-      kind: 'text',
-      text,
+      direction: 'out' as const,
+      authorType: 'bot' as const,
+      kind: photo ? 'image' : 'text',
+      text: 'text' in item ? item.text : null,
       payload: {
+        ...(photo
+          ? {
+              caption: photo.caption,
+              media: {
+                status: 'stored',
+                key: photo.key,
+                mimetype: photo.mimetype,
+                size: photo.size,
+              },
+            }
+          : {}),
         botRunId: run.id,
         ...(inputId ? { botInputId: inputId } : {}),
         ...(aiAgentName ? { aiAgentName } : {}),
@@ -792,16 +843,13 @@ async function storeTexts(
             }
           : {}),
       },
-      status: 'pending',
-      createdAt: now,
-    });
+      status: 'pending' as const,
+      // the order they leave in is the order they are read in
+      createdAt: new Date(now.getTime() + i),
+    };
+    await tx.insert(messages).values(row);
     sends.push({
-      numberId: c.waNumberId,
-      workspaceId: c.workspaceId,
-      to,
-      text,
-      clientMessageId,
-      ...(q ? { quoted: q } : {}),
+      ...sendOfRow(c, row, to),
       ...(p
         ? {
             say: {
@@ -814,13 +862,22 @@ async function storeTexts(
         : {}),
     });
   }
-  const last = texts[texts.length - 1];
-  if (last !== undefined) {
+  if (photos.length > 0) {
+    // these files have a message now (`fileOnItsWay`)
+    const keys = photos.map((p) => p.key);
+    await tx.delete(fileDeletions).where(inArray(fileDeletions.key, keys));
+  }
+  const last = texts.at(-1);
+  const caption = photos.at(-1)?.caption;
+  if (last !== undefined || caption !== undefined) {
     await tx
       .update(conversations)
       .set({
         lastMessageAt: sql`greatest(${conversations.lastMessageAt}, ${now.toISOString()}::timestamptz)`,
-        lastMessagePreview: previewOf({ kind: 'text', text: last }),
+        lastMessagePreview:
+          last === undefined
+            ? previewOf({ kind: 'image', caption: caption ?? null })
+            : previewOf({ kind: 'text', text: last }),
         updatedAt: now,
       })
       .where(eq(conversations.id, c.id));
@@ -904,6 +961,8 @@ export interface TurnInput {
   events?: BotEvent[];
   /** Tool writes an AI turn deferred (56 criteria 11, 12). */
   deferred?: { crm: DeferredCrm[]; mcp: DeferredMcp[]; call: CrmCall };
+  /** Photos that go before the texts and do not count toward the message limit (AD-150). */
+  photos?: readonly TurnPhoto[];
 }
 
 /** A run that ends before the AI fills its deal step creates the deal without it (57 criterion 7). */
@@ -932,6 +991,7 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   const to = group ? group.group.jid : contact ? recipientOf(contact) : null;
   const maxMessages = input.agent?.maxMessages ?? 20;
   let texts = joinTexts(result.texts);
+  const speaks = texts.length > 0;
   let reason: BotEndReason | undefined = input.forced ?? result.end?.reason;
   const capped = capTurn(run.messagesSent, texts, maxMessages, reason);
   texts = capped.texts;
@@ -947,6 +1007,8 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
       reason = 'limit';
     }
   }
+  // a photo never goes without the answer it came with, when a limit cut that answer
+  const photos = speaks && texts.length === 0 ? [] : (input.photos ?? []);
   // a customer who asked for a person gets the handoff text before anything still planned
   // (43-bot-typing criterion 6c)
   if (input.forced === 'customer_asked') {
@@ -964,7 +1026,7 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   let lastDue = after;
   // the turn's messages count as the messages it would send joined (criterion 3a)
   const counted = texts.length;
-  if (to && texts.length > 0) {
+  if (to && texts.length + photos.length > 0) {
     const quoted = group ? await quoteFor(tx, c, run, input.inputId) : null;
     let plan: { typingAt: Date; dueAt: Date }[] | undefined;
     const start = await startOf(tx, c, input.inputId);
@@ -973,9 +1035,9 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
       // one message per text (criterion 3); a cut turn keeps its joined pieces
       const whole = joinTexts(result.texts);
       if (whole.length === texts.length) texts = splitTexts(result.texts);
-      plan = planSays(texts, sim, { now, start, after, notBefore });
+      plan = planSays([...photos.map(() => ''), ...texts], sim, { now, start, after, notBefore });
     } else if (notBefore) {
-      plan = planOpening(texts, notBefore);
+      plan = planOpening([...photos.map(() => ''), ...texts], notBefore);
     }
     lastDue = plan?.[plan.length - 1]?.dueAt ?? lastDue;
     out.sends = await storeTexts(
@@ -988,6 +1050,7 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
       input.aiAgentName,
       quoted,
       plan,
+      photos,
     );
     // a message sent at once is read right before it; a planned one by its `bot.say` steps (AD-074)
     if (out.sends.length > 0 && !plan) out.read = await takeBotReadReceipts(tx, c.id);
@@ -1277,10 +1340,7 @@ const turnRef = (c: Conversation, run: Run) => ({
 
 /** A stored bot message as the send it still owes. */
 function pendingSend(c: Conversation, p: Message, to: string): BotSend {
-  const payload = p.payload as {
-    quoted?: BotSend['quoted'];
-    botSay?: { typingAt: string; dueAt: string; queued?: true };
-  };
+  const payload = p.payload as { botSay?: { typingAt: string; dueAt: string; queued?: true } };
   // a planned message goes back to its `bot.say` jobs, never sent at once (43-bot-typing criterion 12)
   const plan = payload.botSay;
   return {
@@ -1294,12 +1354,7 @@ function pendingSend(c: Conversation, p: Message, to: string): BotSend {
           },
         }
       : {}),
-    numberId: c.waNumberId,
-    workspaceId: c.workspaceId,
-    to,
-    text: p.text ?? '',
-    clientMessageId: p.clientMessageId as string,
-    ...(payload.quoted ? { quoted: payload.quoted } : {}),
+    ...sendOfRow(c, p, to),
   };
 }
 
@@ -1370,7 +1425,7 @@ export async function resumeRun(
         sql`${messages.payload}->>'botRunId' = ${run.id}`,
       ),
     )
-    .orderBy(messages.createdAt);
+    .orderBy(messages.createdAt, messages.id);
   if (!active && pending.length === 0) return null;
   return {
     ...none(),
@@ -1697,7 +1752,8 @@ async function retryConsumed(
         eq(messages.status, 'pending'),
         sql`${messages.payload}->>'botInputId' = ${msg.id}`,
       ),
-    );
+    )
+    .orderBy(messages.createdAt, messages.id);
   if (pending.length === 0) return requeueAi(tx, c, msg.id, ref.offline === true);
   const sends = await owedTexts(tx, c, pending, to);
   if (c.ownerType === 'user' || c.botOff) return { ...none(), changed: changedOf(c) };

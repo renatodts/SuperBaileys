@@ -75,6 +75,8 @@ export function testExecutor(input: {
   knowledge?: (query: string) => Promise<ToolOutcome>;
   /** The real store, read only (119-store-product-search criterion 7). */
   products?: (args: Record<string, string>) => Promise<ToolOutcome>;
+  /** Says which photo would go (130-send-product-photo criterion 9). */
+  photo?: (args: Record<string, string>) => Promise<ToolOutcome>;
   /** 35-mcp-servers criterion 20: real read-only workspace tools, the rest simulated. */
   mcp?: (name: string, args: Record<string, unknown>) => Promise<ToolOutcome>;
 }) {
@@ -88,6 +90,7 @@ export function testExecutor(input: {
     search: input.io.search,
     ...(input.knowledge ? { knowledge: input.knowledge } : {}),
     ...(input.products ? { products: input.products } : {}),
+    ...(input.photo ? { photo: input.photo } : {}),
     ...(input.mcp ? { mcp: input.mcp } : {}),
   });
 }
