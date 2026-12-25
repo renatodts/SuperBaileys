@@ -40,7 +40,7 @@ import { ToolPhoto } from '../tool-photo';
 import { Trace } from './trace';
 
 interface Line {
-  who: 'bot' | 'customer' | 'system' | 'checked';
+  who: 'bot' | 'customer' | 'system' | 'tool' | 'checked';
   text: string;
   /** What the AI's check of its answer did (114-check-before-answer criterion 10). */
   check?: ReplyCheck;
@@ -198,7 +198,7 @@ export function Tester({
       },
     });
     const toolLines: Line[] = ((r.ok ? r.ai.tools : r.tools) ?? []).map((t) => ({
-      who: 'system',
+      who: 'tool',
       text: toolLineText(tr, t),
       ...toolPhoto(t),
     }));

@@ -109,7 +109,7 @@ Data: rows of `messages` with `kind = 'image'` and `payload.media`, as an attend
 | Migration         | no       |                                                                                           |
 | Docs, decisions   | yes      | user guide, architecture, store contract, AGENTS.md files, AD-150                         |
 
-**Visual review:** sent, both testers and the list of tools at 1280x800 and 390x844
+**Visual review:** changes needed, one: the flow's "Test" showed the photo faded, so its tool lines now look as the agent's do. Checked again in new screenshots, with the list of tools, the dark theme and a photo that does not open, at 1280x800 and 390x844
 **Side effects check:** copy, screen, WhatsApp behavior, logs, docs, decisions - none missing.
 **Docs check:** `docs/user-guide.md`, `docs/architecture.md`, `docs/store-contract.md`, `docs/self-hosting.md`, `docs/decisions.md`, the `AGENTS.md` of `packages/bot-engine`, `packages/ai`, `packages/store` and `apps/worker` - all changed; README still true.
 
