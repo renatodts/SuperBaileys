@@ -27,7 +27,9 @@ export const server: Record<keyof typeof en, string> = {
   searchKnowledge: 'Buscar na base',
   searchKnowledgeAbout: 'Procura nos documentos da Base de conhecimento do workspace.',
   searchProducts: 'Buscar produtos da loja',
-  searchProductsAbout: 'Consulta produtos, preços e disponibilidade na loja virtual.',
+  searchProductsAbout:
+    'Consulta produtos, preços e disponibilidade na loja virtual e envia as fotos.',
+  sendProductPhoto: 'Enviar foto do produto',
   searchWeb: 'Busca na web',
   searchWebAbout: 'Pesquisa na internet para responder o cliente.',
   hidden: 'Escondida neste workspace',
@@ -73,6 +75,7 @@ export const server: Record<keyof typeof en, string> = {
   wouldMoveDeal: 'moveria o negócio {deal} para a etapa {stage}{pipeline}',
   wouldSuggestTag: 'sugeriria à equipe a etiqueta {tag}',
   wouldWriteNote: 'escreveria a nota interna "{text}"',
+  wouldSendPhoto: 'nada foi enviado (numa conversa real, enviaria a foto de {product})',
   agentsOnly:
     'Escrevi os agentes de IA, mas não consegui montar o fluxo que junta eles. Peça o fluxo de novo.',
   noProposal:

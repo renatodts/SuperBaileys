@@ -22,6 +22,7 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
 - `src/transcribe.ts` - consumer of `transcribe`: sends a stored audio to the workspace's AI connection (AD-046)
 - `src/ffmpeg.ts` - audio to MP3 for presets with `transcribeAs: 'mp3'` (ffmpeg in the worker image, AD-056)
 - `src/images.ts` - a stored photo to a small JPEG for an AI turn, within a time limit and with no file left (AD-096)
+- `src/product-photo.ts` - the store's photos an AI answer takes along: downloaded, made a JPEG and stored in 10 s for all (AD-150)
 - `src/system.ts` - consumer of `system` (health ping from the api)
 
 ## Rules that bind it

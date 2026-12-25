@@ -10,6 +10,8 @@ import {
   KNOWLEDGE_TOOL,
   needsCheck,
   PRODUCTS_TOOL,
+  photosOfCalls,
+  photoText,
   type ReplyCheck,
   type ReplyProblem,
   readCorrection,
@@ -18,9 +20,10 @@ import {
   riskySentences,
   type ShopLook,
   SUMMARY_ARG,
+  saysWrongPhoto,
   settleFollowUp,
   shopList,
-  VERDICT_TOOL,
+  verdictTool,
 } from '@superbaileys/bot-engine';
 import { type ChatMessage, type ChatResult, withoutImages } from './client.js';
 import { AiError } from './errors.js';
@@ -77,6 +80,8 @@ export type BotTurnResult =
       /** What the check did; absent when the answer needed none. */
       check?: ReplyCheck;
       checkSpent?: CheckSpent;
+      /** Addresses of the store's photos that leave with the answer (AD-150). */
+      photos: string[];
     })
   | Exclude<LoopResult, { kind: 'answer' }>;
 
@@ -87,7 +92,7 @@ export async function runBotTurn(input: BotTurnInput): Promise<BotTurnResult> {
   const { check, ...loopInput } = input;
   const offered = (input.request.tools ?? []).map((t) => t.name);
   const calls: CheckedCall[] = [];
-  const first = await runToolLoop({
+  const loop = await runToolLoop({
     ...loopInput,
     rename: currentCall,
     followUp: botFollowUp(offered),
@@ -103,6 +108,12 @@ export async function runBotTurn(input: BotTurnInput): Promise<BotTurnResult> {
       return r;
     },
   });
+  const chosen = photosOfCalls(calls);
+  // a photo was chosen and nothing said with it: the photo is the answer
+  const first =
+    loop.kind === 'error' && loop.code === 'empty_answer' && chosen.length > 0
+      ? { ...loop, kind: 'answer' as const, answer: wordless() }
+      : loop;
   if (first.kind !== 'answer') return first;
   // calls that the turn's own limits refused never ran, and count as refused
   for (const t of first.tools) {
@@ -110,8 +121,12 @@ export async function runBotTurn(input: BotTurnInput): Promise<BotTurnResult> {
       calls.push({ name: t.name, arguments: '{}', content: t.content, ok: false });
     }
   }
-  const answer = settleFollowUp(first);
-  const settled = { ...first, answer };
+  const said = settleFollowUp(first);
+  const answer =
+    chosen.length > 0 && !said.text.trim() && said.toolCalls.length === 0
+      ? { ...said, text: photoText(chosen.length) }
+      : said;
+  const settled = { ...first, answer, photos: chosen };
   if (!check || !needsCheck(answer.text, calls, check.readOnlyMcp)) return settled;
   if (first.tokens >= check.tokensLeft) {
     return { ...settled, check: { status: 'skipped', problems: [], reason: 'limit' } };
@@ -126,9 +141,12 @@ export async function runBotTurn(input: BotTurnInput): Promise<BotTurnResult> {
   const current = check.current ?? (async () => true);
 
   let problems: ReplyProblem[] | null = null;
+  let wrongPhoto = false;
   try {
     if (!(await current())) return settled;
-    problems = await readReply(input, check, answer, calls, count);
+    const verdict = await readReply(input, check, answer, calls, count);
+    problems = verdict.problems;
+    wrongPhoto = verdict.wrongPhoto;
   } catch {
     // whatever broke, the answer that was ready leaves (criterion 3)
   }
@@ -145,10 +163,13 @@ export async function runBotTurn(input: BotTurnInput): Promise<BotTurnResult> {
   }
 
   /** The correction's loop, or null when it broke. */
-  let fix: { loop: LoopResult; answer: ChatResult | null } | null = null;
+  let fix: { loop: LoopResult; answer: ChatResult | null; photos: string[] } | null = null;
   try {
     if (!(await current())) return { ...settled, checkSpent: spent };
-    fix = await correct(input, first, answer, calls, problems, check.readOnlyMcp, count);
+    fix = await correct(input, first, answer, calls, problems, check.readOnlyMcp, count, {
+      chosen,
+      wrong: wrongPhoto,
+    });
   } catch {
     // the first answer is known to be wrong: the fixed text below takes its place (criterion 5)
   }
@@ -159,6 +180,12 @@ export async function runBotTurn(input: BotTurnInput): Promise<BotTurnResult> {
     ...settled,
     answer: out,
     tools,
+    photos:
+      status === 'handed_off'
+        ? []
+        : status === 'kept'
+          ? chosen
+          : [...new Set([...(wrongPhoto ? [] : chosen), ...(fix?.photos ?? [])])],
     check: {
       status,
       problems: found,
@@ -202,19 +229,27 @@ export async function runBotTurn(input: BotTurnInput): Promise<BotTurnResult> {
   );
 }
 
+const wordless = (): ChatResult => ({
+  text: '',
+  toolCalls: [],
+  finishReason: 'stop',
+  promptTokens: 0,
+  completionTokens: 0,
+});
+
 const routeOf = (input: BotTurnInput, answer: ChatResult) =>
   answer.toolCalls.find((c) => input.isFinal(c.function.name))?.function ?? null;
 
 const contentText = (m: ChatMessage): string => (typeof m.content === 'string' ? m.content : '');
 
-/** The second reader: one call with a clean context; null when it gave no usable verdict. */
+/** The second reader: one call with a clean context; `problems` is null when it gave no usable verdict. */
 async function readReply(
   input: BotTurnInput,
   check: NonNullable<BotTurnInput['check']>,
   answer: ChatResult,
   calls: readonly CheckedCall[],
   count: (u: CallUsage) => Promise<void>,
-): Promise<ReplyProblem[] | null> {
+): Promise<{ problems: ReplyProblem[] | null; wrongPhoto: boolean }> {
   const now = input.now ?? Date.now;
   const tools = input.request.tools ?? [];
   const query = riskySentences(answer.text).join(' ') || answer.text;
@@ -242,7 +277,7 @@ async function readReply(
         route: route ? { ...route, about } : null,
       }),
       maxTokens: VERDICT_TOKENS,
-      tools: [VERDICT_TOOL],
+      tools: [verdictTool(photosOfCalls(calls).length > 0)],
       timeoutMs: CHECK_CALL_MS,
     });
   } catch (err) {
@@ -262,7 +297,7 @@ async function readReply(
     durationMs: now() - t0,
     outcome: 'ok',
   });
-  return readReplyVerdict(r.toolCalls);
+  return { problems: readReplyVerdict(r.toolCalls), wrongPhoto: saysWrongPhoto(r.toolCalls) };
 }
 
 /** The store's products for the reader; null when the turn has no store or it does not answer. */
@@ -288,8 +323,10 @@ async function correct(
   problems: readonly ReplyProblem[],
   readOnlyMcp: ReadonlySet<string>,
   onCall: (u: CallUsage) => Promise<void>,
+  photos: { chosen: readonly string[]; wrong: boolean },
 ) {
   const { imagesFit } = input;
+  const looked: CheckedCall[] = [];
   const changes = (name: string) => changesThings(name, readOnlyMcp);
   const loop = await runToolLoop({
     client: input.client,
@@ -307,6 +344,9 @@ async function correct(
             route: routeOf(input, answer),
             writes: calls.filter((c) => c.ok && changes(c.name)),
             attendant: input.isFinal(ATTENDANT_TOOL),
+            ...(photos.chosen.length > 0
+              ? { photos: photos.wrong ? ('dropped' as const) : ('go' as const) }
+              : {}),
           }),
         },
       ],
@@ -316,12 +356,21 @@ async function correct(
     limits: FIX_LIMITS,
     isFinal: input.isFinal,
     // the model may still name a tool it saw earlier in the turn
-    execute: async (call) => (changes(call.function.name) ? REFUSED : input.execute(call)),
+    execute: async (call) => {
+      if (changes(call.function.name)) return REFUSED;
+      const r = await input.execute(call);
+      looked.push({ ...call.function, content: r.content, ok: r.ok });
+      return r;
+    },
     rename: currentCall,
     ...(imagesFit ? { imagesFit: (tokens: number) => imagesFit(first.tokens + tokens) } : {}),
     onCall,
     ...(input.retryDelayMs !== undefined ? { retryDelayMs: input.retryDelayMs } : {}),
     ...(input.now ? { now: input.now } : {}),
   });
-  return { loop, answer: loop.kind === 'answer' ? loop.answer : null };
+  return {
+    loop,
+    answer: loop.kind === 'answer' ? loop.answer : null,
+    photos: photosOfCalls(looked),
+  };
 }

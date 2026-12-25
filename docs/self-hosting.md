@@ -450,6 +450,8 @@ linking a live number, and after every Baileys upgrade, run this on a test numbe
    each shows within a minute (photo inline, voice note plays, PDF downloads). Reply from the panel
    with an image, a PDF and a recorded voice note; the other phone receives the image and the PDF,
    and the voice note plays there as a voice note (waveform icon, not a file).
+   With an online store on, ask an AI agent for the photo of two products, one of them with a WebP photo: each
+   arrives as an image with the product's name, before the agent's text.
 6. Read receipts: the phone of the test number must have "Read receipts" on
    (WhatsApp > Settings > Privacy). In the panel "Mark messages as read on WhatsApp" is on in My profile > Conversations.
    From the other phone send a text, take the conversation and keep it open: within a minute the other phone shows

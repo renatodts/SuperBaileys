@@ -12,7 +12,9 @@ import {
   isDefaultTool,
   KNOWLEDGE_TOOL,
   knowledgeToolSpec,
+  PHOTO_TOOL,
   PRODUCTS_TOOL,
+  photoToolSpec,
   resolveTools,
   SKILL_TOOL,
   SKILLS_PER_AGENT,
@@ -472,6 +474,8 @@ export async function toolSetup(
     hidden?.tool ?? new Set(),
     on.includes(PRODUCTS_TOOL) && (await storeIsOn(tx, workspaceId)),
   ).filter((t) => autofill || !AUTOFILL_TOOLS.includes(t as CrmTool));
+  // the photo comes with the search (130-send-product-photo criterion 1)
+  if (offered.includes(PRODUCTS_TOOL)) offered.push(PHOTO_TOOL);
   // 36-knowledge-base criterion 8: no document, no search tool in this turn
   const titles = offered.includes(KNOWLEDGE_TOOL) ? await knowledgeTitles(tx, workspaceId) : [];
   if (titles.length === 0) {
@@ -490,11 +494,13 @@ export async function toolSetup(
   const specs: AiToolSpec[] = offered.map((t) =>
     t === SKILL_TOOL
       ? skillToolSpec(skills.map((sk) => sk.name))
-      : t === KNOWLEDGE_TOOL
-        ? knowledgeToolSpec(titles)
-        : DEAL_TOOLS.includes(t as ToolId)
-          ? dealToolSpec(t as ToolId, funnels, currency, dealData)
-          : toolSpec(t as ToolId),
+      : t === PHOTO_TOOL
+        ? photoToolSpec()
+        : t === KNOWLEDGE_TOOL
+          ? knowledgeToolSpec(titles)
+          : DEAL_TOOLS.includes(t as ToolId)
+            ? dealToolSpec(t as ToolId, funnels, currency, dealData)
+            : toolSpec(t as ToolId),
   );
   const timeZone = co?.timezone ?? 'America/Sao_Paulo';
   return { settings, offered, skills, specs, currency, timeZone };

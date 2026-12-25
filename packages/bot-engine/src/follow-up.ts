@@ -1,5 +1,5 @@
 import { ATTENDANT_TOOL } from './ai.js';
-import { SKILL_TOOL } from './tools.js';
+import { PHOTO_TOOL, SKILL_TOOL } from './tools.js';
 
 // The follow-up of an AI turn (55-ai-follow-through, AD-071): an answer that announces an action
 // and does nothing gets one notice in the same turn. Pure: the tool loop decides
@@ -154,10 +154,26 @@ function botNotice(offered: readonly string[]): string {
   ].join('\n');
 }
 
+const PHOTO = /\b(?:fotos?|imagem|imagens)\b/;
+/** Says that a photo comes with the answer. */
+const SHOWS =
+  /\b(?:segue|seguem|aqui (?:esta|estao|vai|vao)|enviei|mandei|te (?:envio|mando))\b[^.!?\n]{0,40}\b(?:fotos?|imagem|imagens)\b/;
+
+/** An answer that speaks of a photo it neither sent nor gave the address of (130-send-product-photo). */
+function owesPhoto(reply: string): boolean {
+  const text = fold(reply);
+  return (
+    !/\blink\b/.test(text) && (SHOWS.test(text) || (PHOTO.test(text) && announcesAction(reply)))
+  );
+}
+
 /** `followUp` of a bot turn and of both test chats: only for an announcement nothing acted on. */
 export function botFollowUp(offered: readonly string[]) {
   return (answer: Answer, tools: readonly { name: string }[]): string | null =>
-    tools.every((t) => SILENT.has(t.name)) && announcesAction(answer.text)
+    (tools.every((t) => SILENT.has(t.name)) && announcesAction(answer.text)) ||
+    (offered.includes(PHOTO_TOOL) &&
+      tools.every((t) => t.name !== PHOTO_TOOL) &&
+      owesPhoto(answer.text))
       ? botNotice(offered)
       : null;
 }

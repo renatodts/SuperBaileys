@@ -1,7 +1,7 @@
 import { type AiPromptMessage, type AiToolSpec, ATTENDANT_TOOL, EARLIER_NOTICE } from './ai.js';
 import { isMcpName } from './mcp-tools.js';
 import { clip } from './text.js';
-import { SKILL_TOOL, WRITE_TOOLS } from './tools.js';
+import { PHOTO_TOOL, SKILL_TOOL, WRITE_TOOLS } from './tools.js';
 
 // The check of an AI agent's answer before the customer reads it (114-check-before-answer,
 // AD-137): which answers need it, what the reader is told and answers, and what goes back to the
@@ -165,6 +165,26 @@ export const VERDICT_TOOL: AiToolSpec = {
   },
 };
 
+/** With photos in the answer, the reader also says if one is of another product (AD-150). */
+export function verdictTool(photos: boolean): AiToolSpec {
+  if (!photos) return VERDICT_TOOL;
+  const params = VERDICT_TOOL.parameters as { properties: Record<string, unknown> };
+  return {
+    ...VERDICT_TOOL,
+    parameters: {
+      ...params,
+      properties: {
+        ...params.properties,
+        wrong_photo: {
+          type: 'boolean',
+          description:
+            'true só quando uma foto enviada com send_product_photo é claramente de um produto diferente do que o cliente quer ver.',
+        },
+      },
+    },
+  };
+}
+
 const READER_RULES = `Você confere a resposta de um agente de atendimento no WhatsApp antes de ela ir para o cliente. Você não a escreveu: julgue só se ela pode ir.
 
 É problema só isto:
@@ -260,6 +280,21 @@ const PROBLEMS_MAX = 5;
 const line = (x: unknown, max: number) =>
   typeof x === 'string' ? clip(x.replace(/\s+/g, ' ').trim(), max) : '';
 
+/** Whether the verdict refuses a photo: none chosen before the correction leaves then. */
+export function saysWrongPhoto(
+  calls: readonly { function: { name: string; arguments: string } }[],
+): boolean {
+  const call = calls.find((c) => c.function.name === VERDICT_TOOL.name);
+  try {
+    return (
+      (JSON.parse(call?.function.arguments ?? 'null') as { wrong_photo?: unknown } | null)
+        ?.wrong_photo === true
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Reads the reader's answer; null when it is no usable verdict (criterion 3). */
 export function readReplyVerdict(
   calls: readonly { function: { name: string; arguments: string } }[],
@@ -279,6 +314,9 @@ export function readReplyVerdict(
     const what = line(o.what, 300);
     return what ? [{ what, fix: line(o.fix, 600) }] : [];
   });
+  if (problems.length === 0 && saysWrongPhoto(calls)) {
+    problems.push({ what: 'A foto escolhida é de outro produto.', fix: '' });
+  }
   // problems that say nothing are not "no problem"
   if (list.length > 0 && problems.length === 0) return null;
   return problems.slice(0, PROBLEMS_MAX);
@@ -297,6 +335,8 @@ export function correctionNotice(i: {
   /** Writes of this turn, which stand whatever is answered now. */
   writes: readonly CheckedCall[];
   attendant: boolean;
+  /** What becomes of the photos the first answer chose; absent without any. */
+  photos?: 'go' | 'dropped';
 }): string {
   return [
     'Aviso interno, não é mensagem do cliente: sua resposta acima ainda não foi enviada. Uma conferência encontrou:',
@@ -310,6 +350,13 @@ export function correctionNotice(i: {
           `- Já foi feito nesta resposta e não dá para mudar agora: ${i.writes.map((w) => `${w.name} ${clip(w.arguments, 300)}`).join('; ')}. A resposta precisa combinar com isso.`,
         ]
       : []),
+    ...(i.photos === 'go'
+      ? ['- As fotos que você já enviou nesta resposta vão junto com ela.']
+      : i.photos === 'dropped'
+        ? [
+            `- As fotos que você tinha escolhido não vão mais. Se o cliente ainda precisa de uma, chame ${PHOTO_TOOL} de novo, com a certa; se não, não fale de foto.`,
+          ]
+        : []),
     ...(i.attendant
       ? [
           `- Se não souber a informação certa, chame ${ATTENDANT_TOOL}, com uma mensagem curta ao cliente na mesma resposta.`,

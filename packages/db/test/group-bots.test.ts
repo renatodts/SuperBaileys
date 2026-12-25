@@ -17,6 +17,7 @@ import {
   GROUP_IDLE_MS,
   GROUP_MESSAGES_PER_HOUR,
   hasKeyword,
+  messagesLeft,
   participantAllowed,
 } from '../src/group-bots.js';
 import { type Actor, type InboundMessage, ingestInbound, takeConversation } from '../src/inbox.js';
@@ -574,6 +575,25 @@ describe('S3: limits and human priority', () => {
     const { c: after } = await conv();
     expect(after).toMatchObject({ status: 'waiting', botHold: false });
     expect((await runs(c.id))[0]?.endReason).toBe('limit');
+  });
+
+  it('each photo of an answer counts as a message (130-send-product-photo)', async () => {
+    const c = await setup();
+    const row = (kind: string, turnId: string) => ({
+      workspaceId: id.x,
+      conversationId: c.id,
+      waNumberId: id.number,
+      direction: 'out' as const,
+      authorType: 'bot' as const,
+      kind,
+      payload: { botSay: { turnId } },
+      status: 'sent' as const,
+    });
+    const rows = ['image', 'image', 'text', 'text'].map((kind) => row(kind, 't1'));
+    await withSystem(owner.db, (tx) => tx.insert(messages).values(rows));
+    const { c: now } = await conv();
+    const left = await inX((tx) => messagesLeft(tx, now, new Date()));
+    expect(GROUP_MESSAGES_PER_HOUR - left).toBe(3);
   });
 
   it('an attendant takes the group: the run ends and no new one starts (criteria 17, 18)', async () => {

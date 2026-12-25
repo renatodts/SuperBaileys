@@ -21,6 +21,7 @@ import {
   currentCall,
   isRouteCall,
   limitedSearch,
+  productPhotos,
   productSearch,
   readAiAnswer,
   readLinkedPage,
@@ -65,6 +66,7 @@ import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { createMcpTurn, type McpTurn, type McpTurnOptions } from './bot-mcp.js';
 import { PHOTOS_TIMEOUT_MS, type PhotoReader } from './images.js';
+import { type ProductPhotoOptions, turnPhotos } from './product-photo.js';
 import { type BotDeliveryOptions, conversationEvent, deliverBot, wasRetried } from './wa.js';
 
 // The "AI chat" turn (16-ai-step, AD-036): the only place of the worker that calls a model
@@ -92,6 +94,8 @@ export interface BotAiOptions extends BotDeliveryOptions {
   mcp?: McpTurnOptions;
   /** The workspace's store (119-store-product-search); absent = its tool answers an error. */
   store?: TurnStore;
+  /** Where the store's photos go on their way to WhatsApp (AD-150); absent = none can be sent. */
+  productPhotos?: ProductPhotoOptions;
   /** The customers' photos (76-ai-vision); absent = they stay as markers. */
   readPhoto?: PhotoReader;
   /** An earlier attempt of the job ran: a turn it stored may still owe its jobs (51 criterion 16). */
@@ -311,6 +315,15 @@ export async function processBotAi(
           ...(store.onFail ? { onFail: store.onFail } : {}),
         })
       : undefined;
+    const going =
+      store && call.photos && options.productPhotos
+        ? turnPhotos(
+            db,
+            { workspaceId: ref.workspaceId, numberId: call.photos.numberId },
+            store.client,
+            options.productPhotos,
+          )
+        : null;
     const execute = createToolExecutor({
       offered: new Set(call.offered),
       skills: call.skills,
@@ -352,7 +365,16 @@ export async function processBotAi(
       },
       // 36-knowledge-base criteria 9, 12: read only, under the conversation's tenant
       knowledge: async (query) => ({ content: await knowledge(query), ok: true }),
-      ...(shop ? { products: productSearch(shop) } : {}),
+      ...(shop
+        ? {
+            products: productSearch(shop),
+            photo: productPhotos({
+              look: shop,
+              max: call.photos?.max ?? 0,
+              prepare: async (photo) => (going ? going.prepare(photo) : false),
+            }),
+          }
+        : {}),
       ...(turnMcp
         ? {
             mcp: async (name: string, args: Record<string, unknown>) => {
@@ -413,7 +435,8 @@ export async function processBotAi(
     // the history names only tools this turn offered (review 3)
     const offered = new Set(call.offered);
     const used = loop.tools.filter((t) => offered.has(t.name)).map((t) => t.name);
-    const extras = { toolsUsed: used, urls };
+    const photos = loop.kind === 'answer' ? (going?.take(loop.photos) ?? []) : [];
+    const extras = { toolsUsed: used, urls, photos };
     let final: AiResult;
     if (loop.kind === 'error') final = { error: loop.code, ...extras };
     else {

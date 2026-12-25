@@ -712,6 +712,18 @@ export async function keepFilesToDelete(tx: Tx, of: InboxTenant, keys: string[])
   }
 }
 
+/**
+ * Says that a file is about to be stored for a message still to come (130-send-product-photo): the
+ * privacy sweep deletes it in an hour unless the message's transaction takes this back.
+ */
+export async function fileOnItsWay(tx: Tx, of: InboxTenant, key: string): Promise<void> {
+  await tx.insert(fileDeletions).values({
+    key,
+    workspaceId: of.workspaceId,
+    dueAt: sql`clock_timestamp() + interval '1 hour'`,
+  });
+}
+
 interface GroupPayload {
   mentions?: string[];
   quotedParticipant?: string;

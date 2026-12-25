@@ -25,7 +25,9 @@ export const server = {
   searchKnowledge: 'Search knowledge base',
   searchKnowledgeAbout: "Searches the documents of the workspace's knowledge base.",
   searchProducts: 'Search store products',
-  searchProductsAbout: 'Finds products, prices and availability in the online store.',
+  searchProductsAbout:
+    'Finds products, prices and availability in the online store, and sends their photos.',
+  sendProductPhoto: 'Send product photo',
   searchWeb: 'Web search',
   searchWebAbout: 'Searches the internet to answer the customer.',
   hidden: 'Hidden in this workspace',
@@ -70,6 +72,7 @@ export const server = {
   wouldMoveDeal: 'would move the deal {deal} to the stage {stage}{pipeline}',
   wouldSuggestTag: 'would suggest the tag {tag} to the team',
   wouldWriteNote: 'would write the internal note "{text}"',
+  wouldSendPhoto: 'nothing was sent (a real conversation would send the photo of {product})',
   agentsOnly:
     'I wrote the AI agents, but could not build the flow that joins them. Ask for the flow again.',
   noProposal:

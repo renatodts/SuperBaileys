@@ -30,6 +30,8 @@ export const DEFAULT_TOOLS = [
 export const KNOWLEDGE_TOOL = 'search_knowledge';
 /** The search in the workspace's online store (119-store-product-search, AD-140). */
 export const PRODUCTS_TOOL = 'search_products';
+/** Sends the photo of a product as an image; comes with the search, never on its own (AD-150). */
+export const PHOTO_TOOL = 'send_product_photo';
 export const TOOL_IDS = [...CRM_TOOLS, ...DEFAULT_TOOLS] as const;
 export type CrmTool = (typeof CRM_TOOLS)[number];
 export type DefaultTool = (typeof DEFAULT_TOOLS)[number];
@@ -248,10 +250,10 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
   },
   search_products: {
     label: 'Buscar produtos da loja',
-    about: 'Consulta produtos, preços e disponibilidade na loja virtual.',
+    about: 'Consulta produtos, preços e disponibilidade na loja virtual e envia as fotos.',
     group: 'default',
     description:
-      'Procura nos produtos da loja virtual da empresa e devolve nome, preço de agora, se há estoque para a quantidade pedida, descrição, página e foto. Use sempre que falar de um produto, do preço ou do estoque: o preço de tabela que vale é o da loja, mesmo que outro texto diga outro. Ao apresentar um produto, mande o endereço da página exatamente como veio. Só mande o endereço da foto se o cliente pedir uma foto, e nunca diga que enviou ou anexou uma foto. Não dá para saber quantas unidades existem: nunca tente descobrir nem diga um número.',
+      'Procura nos produtos da loja virtual da empresa e devolve nome, preço de agora, se há estoque para a quantidade pedida, descrição, página e foto. Use sempre que falar de um produto, do preço ou do estoque: o preço de tabela que vale é o da loja, mesmo que outro texto diga outro. Ao apresentar um produto, mande o endereço da página exatamente como veio. Para o cliente ver a foto, use send_product_photo; só escreva o endereço da foto se esse envio falhar, e só diga que mandou uma foto se ele deu certo. Não dá para saber quantas unidades existem: nunca tente descobrir nem diga um número.',
     parameters: obj(
       {
         query: str('Nome, tipo ou característica do produto. Vazio lista os produtos da loja.'),
@@ -275,10 +277,12 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
 };
 
 export const SKILL_TOOL_LABEL = 'Carregar skill';
+export const PHOTO_TOOL_LABEL = 'Enviar foto do produto';
 
 /** The label of a tool name for the history and the testers (criteria 11, 12). */
 export function toolLabel(name: string): string {
   if (name === SKILL_TOOL) return SKILL_TOOL_LABEL;
+  if (name === PHOTO_TOOL) return PHOTO_TOOL_LABEL;
   // a name the model made up is shown cut, never as a long text it controls (review 3)
   return isToolId(name) ? TOOLS[name].label : clip(name, 40);
 }
@@ -370,6 +374,15 @@ export function skillToolSpec(names: string[]): AiToolSpec {
     parameters: obj({ name: str('O nome da skill.') }, ['name']),
   };
 }
+
+export const photoToolSpec = (): AiToolSpec => ({
+  name: PHOTO_TOOL,
+  description:
+    'Envia ao cliente a foto de um produto da loja, como imagem no WhatsApp. Use quando ele pedir uma foto ou quiser ver um produto, não a cada produto citado, e não repita uma foto que já está na conversa, a não ser que ele peça de novo. Busque o produto antes com search_products. A foto chega antes da sua resposta, com o nome do produto na legenda: escreva a resposta contando com isso, sem o endereço da foto e sem escrever [imagem]. No máximo 3 fotos por resposta.',
+  parameters: obj({ photo: str('O endereço que veio em "Foto" na busca, exatamente como veio.') }, [
+    'photo',
+  ]),
+});
 
 /** Valid tool ids of an agent (criterion 3): known, never repeated. */
 export function validTools(ids: readonly string[]): boolean {
@@ -527,6 +540,8 @@ export interface ExecutorDeps {
   knowledge?: (query: string) => Promise<ToolOutcome>;
   /** `search_products`: made for one turn (119-store-product-search). */
   products?: (args: Record<string, string>) => Promise<ToolOutcome>;
+  /** `send_product_photo`: made for one turn (130-send-product-photo). */
+  photo?: (args: Record<string, string>) => Promise<ToolOutcome>;
   /** An offered `mcp_` tool with its JSON arguments (35-mcp-servers criterion 15). */
   mcp?: (name: string, args: Record<string, unknown>) => Promise<ToolOutcome>;
 }
@@ -570,11 +585,13 @@ export function toolArgs(name: string, raw: string): Record<string, string> | nu
   const required =
     name === SKILL_TOOL
       ? ['name']
-      : isToolId(name)
-        ? name === 'move_deal' && hasDealData(out)
-          ? []
-          : ((TOOLS[name].parameters.required as string[] | undefined) ?? [])
-        : [];
+      : name === PHOTO_TOOL
+        ? ['photo']
+        : isToolId(name)
+          ? name === 'move_deal' && hasDealData(out)
+            ? []
+            : ((TOOLS[name].parameters.required as string[] | undefined) ?? [])
+          : [];
   // a blank `value` reaches save_field, which names the field in its error (criterion 15)
   const blankOk = name === 'save_field' ? ['value'] : [];
   if (required.some((r) => (blankOk.includes(r) ? out[r] === undefined : !out[r]?.trim()))) {
@@ -623,6 +640,9 @@ export function createToolExecutor(deps: ExecutorDeps) {
     } else if (name === PRODUCTS_TOOL) {
       if (!deps.products) return { content: ERR_UNAVAILABLE, ok: false };
       out = await deps.products(args);
+    } else if (name === PHOTO_TOOL) {
+      if (!deps.photo) return { content: ERR_UNAVAILABLE, ok: false };
+      out = await deps.photo(args);
     } else if (isCrmTool(name)) out = await deps.crm(name, args);
     else return { content: ERR_UNAVAILABLE, ok: false };
     return { ...out, content: cutResult(out.content, TOOL_RESULT_MAX) };
