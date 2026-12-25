@@ -187,4 +187,6 @@ export const ai: Record<keyof typeof en, string> = {
   checkFirstAnswer: 'Ver a primeira resposta',
   checkHideFirstAnswer: 'Ocultar a primeira resposta',
   checkNotSent: 'Primeira resposta, não enviada:',
+  byTheKnowledgeSearch: 'pela busca na base de conhecimento',
+  byTheKnowledgeSearchOf: 'pela busca na base de conhecimento de {listed}',
 };

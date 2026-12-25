@@ -1,0 +1,226 @@
+'use client';
+
+import { Bone, Fields, Skeleton, useToast } from '@superbaileys/ui';
+import { useCallback, useEffect, useState } from 'react';
+import type { ConnectionChoice } from '../../lib/ai';
+import { ApiError, api } from '../../lib/client';
+import {
+  type KnowledgeSearchSetting,
+  searchErrorText,
+  searchState,
+} from '../../lib/knowledge-search';
+import { aiConnectionsHref } from '../../lib/settings';
+import { ConnectionOptions } from '../connection-options';
+import { useT } from '../i18n';
+import { FieldBones } from '../skeletons';
+import { ErrorLine, Hint } from '../ui';
+import { Icon } from '../visual';
+
+const REFRESH_MS = 5000;
+
+/** Settings › AI connections › Knowledge base search (132-knowledge-by-meaning criteria 18, 19). */
+export function KnowledgeSearch({ workspaceId }: { workspaceId: string }) {
+  const tr = useT();
+  const [connections, setConnections] = useState<ConnectionChoice[] | null>(null);
+  const [setting, setSetting] = useState<KnowledgeSearchSetting | null>(null);
+  const [draft, setDraft] = useState({ connectionId: '', model: '' });
+  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const setNotice = useToast('success');
+  const [busy, setBusy] = useState(false);
+  const url = `/workspaces/${workspaceId}/knowledge-search`;
+
+  const load = useCallback(async () => {
+    try {
+      const [list, s] = await Promise.all([
+        api<ConnectionChoice[]>(`/ai-connections?workspaceId=${workspaceId}`),
+        api<KnowledgeSearchSetting>(url),
+      ]);
+      setConnections(list);
+      setSetting(s);
+      setDraft({ connectionId: s.connectionId ?? '', model: s.model });
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [workspaceId, url]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // the line of the state follows the work in the background; what is being typed stays
+  const live = setting?.connectionId && setting.documents > 0;
+  useEffect(() => {
+    if (!live) return;
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      api<KnowledgeSearchSetting>(url)
+        .then(setSetting)
+        .catch(() => undefined);
+    }, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [live, url]);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const saved = await api<KnowledgeSearchSetting>(url, {
+        method: 'PUT',
+        body: { connectionId: draft.connectionId || null, model: draft.model },
+      });
+      setSetting(saved);
+      setNotice(tr('common.saved'));
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? searchErrorText(tr, err.code, err.body)
+          : searchErrorText(tr, undefined),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const label = tr('knowledge.knowledgeBaseSearch');
+  if (failed) return <ErrorLine error={tr('knowledge.couldntLoadTheSearch')} />;
+  if (!connections || !setting) {
+    return (
+      <section className="bot-box">
+        <Skeleton>
+          <p className="muted">
+            <Bone w="70%" />
+          </p>
+          <Fields>
+            <FieldBones n={2} />
+          </Fields>
+          <div className="row-actions">
+            <Bone kind="button" w={90} />
+          </div>
+        </Skeleton>
+      </section>
+    );
+  }
+  if (connections.length === 0) {
+    return (
+      <section className="bot-box" aria-label={label}>
+        <p className="empty">
+          <Icon name="spark" size={28} />
+          <strong>{tr('transcription.noAiConnectionsYet')}</strong>
+          <span className="muted">{tr('knowledge.searchHelp')}</span>
+          <a href={aiConnectionsHref(workspaceId)}>{tr('transcription.addConnection')}</a>
+        </p>
+      </section>
+    );
+  }
+  const offers = (c: ConnectionChoice) => c.embeddingModel !== null;
+  const chosen = connections.find((c) => c.id === draft.connectionId);
+  return (
+    <section className="bot-box" aria-label={label}>
+      <p className="muted">{tr('knowledge.searchHelp')}</p>
+      <Fields>
+        <label>
+          {tr('common.connection')}
+          <select
+            aria-describedby="knowledge-search-help"
+            value={draft.connectionId}
+            onChange={(e) => {
+              const c = connections.find((x) => x.id === e.target.value);
+              setError(null);
+              // a model is of its provider
+              setDraft({
+                connectionId: c?.id ?? '',
+                model: c?.id === setting.connectionId ? setting.model : (c?.embeddingModel ?? ''),
+              });
+            }}
+          >
+            <option value="">{tr('knowledge.offSearchByWords')}</option>
+            <ConnectionOptions
+              of={connections}
+              after={(c) => (offers(c) ? '' : tr('knowledge.noEmbeddingsHere'))}
+              disabled={(c) => !offers(c)}
+            />
+          </select>
+          <Hint id="knowledge-search-help">{chosen ? tr('knowledge.searchSentTo') : ''}</Hint>
+        </label>
+        {chosen && (
+          <label>
+            {tr('common.model')}
+            <input
+              value={draft.model}
+              maxLength={200}
+              placeholder={tr('knowledge.searchModelExample')}
+              onChange={(e) => setDraft({ ...draft, model: e.target.value })}
+            />
+          </label>
+        )}
+      </Fields>
+      <State
+        setting={setting}
+        shared={connections.find((c) => c.id === setting.connectionId)?.own === false}
+      />
+      <ErrorLine error={error} />
+      <div className="row-actions">
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || (!!chosen && !draft.model.trim())}
+          onClick={() => void save()}
+        >
+          {tr('common.save')}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** One line about the choice that is saved. */
+function State({ setting, shared }: { setting: KnowledgeSearchSetting; shared: boolean }) {
+  const tr = useT();
+  const state = searchState(tr, setting);
+  const { documents, ready, workspaceId } = setting;
+  switch (state.kind) {
+    case 'off':
+      return null;
+    case 'empty':
+      return (
+        <p>
+          <a href={`/bots/knowledge?${new URLSearchParams({ workspace: workspaceId })}`}>
+            {tr('knowledge.addDocumentsFirst')}
+          </a>
+        </p>
+      );
+    case 'preparing':
+      return (
+        <p className="muted" role="status">
+          {tr('knowledge.preparingDocuments', { ready, documents })}
+        </p>
+      );
+    case 'ready':
+      return (
+        <p className="muted" role="status">
+          {tr('knowledge.searchReady', { documents })}
+        </p>
+      );
+    case 'limit':
+      return (
+        <p className="kb-warning" role="status">
+          {state.text}{' '}
+          {shared ? (
+            tr('knowledge.platformRaisesTheLimit')
+          ) : (
+            <a href={aiConnectionsHref(workspaceId)}>{tr('knowledge.raiseTheLimit')}</a>
+          )}{' '}
+          {tr('knowledge.agentsSearchByWords')}
+        </p>
+      );
+    default:
+      return (
+        <p className="kb-warning" role="status">
+          {state.text}
+        </p>
+      );
+  }
+}

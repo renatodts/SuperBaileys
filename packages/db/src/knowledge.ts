@@ -6,7 +6,7 @@ import { CONTROL_CHARS } from './contacts.js';
 import { InboxError } from './inbox.js';
 import { CHUNKER_VERSION, chunkText } from './knowledge-chunks.js';
 import { byMeaning } from './knowledge-vectors.js';
-import { kbChunks, kbDocuments, users, workspaces } from './schema.js';
+import { kbChunks, kbDocuments, kbSearch, users, workspaces } from './schema.js';
 
 // Knowledge base of AI agents (36-knowledge-base, AD-053): a workspace's documents, split into
 // passages (`knowledge-chunks.ts`) searched by the `search_knowledge` tool with Postgres full-text search,
@@ -236,7 +236,7 @@ export async function listDocuments(
   tx: Tx,
   a: AiActor,
   workspaceId: string,
-): Promise<{ documents: KbDocumentItem[]; usage: KbUsage }> {
+): Promise<{ documents: KbDocumentItem[]; usage: KbUsage; byMeaning: boolean }> {
   requireAdminOf(a, workspaceId);
   const rows = await tx
     .select(itemColumns)
@@ -244,7 +244,15 @@ export async function listDocuments(
     .leftJoin(users, eq(users.id, kbDocuments.updatedBy))
     .where(eq(kbDocuments.workspaceId, workspaceId))
     .orderBy(sql`lower(${kbDocuments.title})`, asc(kbDocuments.id));
-  return { documents: rows.map(itemOf), usage: await usageOf(tx, workspaceId) };
+  const on = await tx
+    .select({ workspaceId: kbSearch.workspaceId })
+    .from(kbSearch)
+    .where(eq(kbSearch.workspaceId, workspaceId));
+  return {
+    documents: rows.map(itemOf),
+    usage: await usageOf(tx, workspaceId),
+    byMeaning: on.length > 0,
+  };
 }
 
 async function documentRow(tx: Tx, a: AiActor, id: string, lock = false) {
@@ -620,8 +628,10 @@ async function wordRanks(tx: Tx, workspaceId: string, words: string[]): Promise<
   const rows = await tx.execute<{ id: string }>(sql`
     with mine as materialized (
       select id, document_id, position, tsv from kb_chunks where workspace_id = ${workspaceId}
-    ), words as (
-      select q, (select count(*) from mine where tsv @@ q) as n
+    ), words as materialized (
+      -- each word is counted once, and not again for every passage
+      select q, ln(1 + (select count(*) from mine)::float
+        / nullif((select count(*) from mine where tsv @@ q), 0)) as weight
       from (select to_tsquery('portuguese', w) as q from unnest(${sql.param(words)}::text[]) w) x
       where numnode(q) > 0
     )
@@ -629,7 +639,7 @@ async function wordRanks(tx: Tx, workspaceId: string, words: string[]): Promise<
       join words w on m.tsv @@ w.q
       join kb_documents d on d.id = m.document_id
     group by m.id, m.position, d.title
-    order by sum(ts_rank_cd(m.tsv, w.q) * ln(1 + (select count(*) from mine)::float / w.n)) desc,
+    order by sum(ts_rank_cd(m.tsv, w.q) * w.weight) desc,
       lower(d.title), m.position
     limit ${LIST_MAX}`);
   return rows.map((r) => r.id);

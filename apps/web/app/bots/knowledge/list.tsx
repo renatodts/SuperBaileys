@@ -18,6 +18,7 @@ import {
   sourceLabels,
   usageText,
 } from '../../../lib/knowledge';
+import { knowledgeSearchHref } from '../../../lib/settings';
 import type { Me } from '../../../lib/types';
 import { FormDialog } from '../../form-dialog';
 import { useT } from '../../i18n';
@@ -249,7 +250,15 @@ export function KnowledgeList({ me }: { me: Me }) {
         </>
       ) : (
         <>
-          <p className="muted kb-usage">{usageText(tr, list.usage)}</p>
+          <p className="muted kb-usage">
+            {usageText(tr, list.usage)}
+            {!list.byMeaning && list.documents.length > 0 && (
+              <>
+                {' · '}
+                <a href={knowledgeSearchHref(workspaceId)}>{tr('knowledge.improveTheSearch')}</a>
+              </>
+            )}
+          </p>
           {list.documents.length === 0 ? (
             <EmptyState
               icon="note"

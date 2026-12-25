@@ -199,7 +199,14 @@ describe("a workspace's own AI connections", () => {
     const seen = await wide((tx) => workspaceConnections(tx, both, cfg, id.x));
     expect(seen.connections.map((c) => c.id)).toEqual([mine.id]);
     expect(seen.shared).toEqual([
-      { id: shared.id, name: 'Da plataforma', preset: 'groq', agents: 1, transcriptions: 0 },
+      {
+        id: shared.id,
+        name: 'Da plataforma',
+        preset: 'groq',
+        agents: 1,
+        transcriptions: 0,
+        searches: 0,
+      },
     ]);
   });
 

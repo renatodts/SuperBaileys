@@ -16,6 +16,7 @@ export function ConnectionUsage({
   several: boolean;
 }) {
   const tr = useT();
+  const searched = rows.some((r) => r.embedTokens > 0);
   return (
     <section className="bot-box" aria-label={tr('connections.usage')}>
       <h2>{tr('connections.usageInMonth', { month: monthLabel(tr, month) })}</h2>
@@ -32,6 +33,7 @@ export function ConnectionUsage({
                 <th>{tr('connections.inputAndOutput')}</th>
                 <th>{tr('connections.ofTheLimit')}</th>
                 <th>{tr('connections.transcribedAudio')}</th>
+                {searched && <th>{tr('knowledge.knowledgeBaseSearch')}</th>}
               </tr>
             </thead>
             <tbody>
@@ -66,6 +68,18 @@ export function ConnectionUsage({
                         })
                       : '-'}
                   </td>
+                  {searched && (
+                    <td data-label={tr('knowledge.knowledgeBaseSearch')}>
+                      {r.embedTokens === 0
+                        ? '-'
+                        : r.budget === null
+                          ? formatTokens(tr, r.embedTokens)
+                          : tr('connections.formattokensOfFormattokens2', {
+                              formatTokens: formatTokens(tr, r.embedTokens),
+                              formatTokens2: formatTokens(tr, r.budget),
+                            })}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

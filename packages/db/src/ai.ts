@@ -131,6 +131,8 @@ export interface ConnectionChoice {
   knownImageModels: string[];
   /** Of the workspace itself, and not shared by the platform. */
   own: boolean;
+  /** Suggested for the knowledge base search; null when the provider has none (AD-152). */
+  embeddingModel: string | null | undefined;
 }
 
 /** A connection of the platform, as an admin of a workspace that may use it sees it. */
@@ -419,6 +421,7 @@ export async function listConnections(
     imageModels: r.imageModels,
     knownImageModels: r.knownImageModels,
     own: r.workspaceId !== null,
+    embeddingModel: presetOf(r.preset).embeddingModel,
   }));
 }
 

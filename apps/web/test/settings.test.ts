@@ -81,9 +81,9 @@ describe('the categories of Settings (82-settings-page criterion 2)', () => {
     const tabs = (s: ReturnType<typeof ai>, place: string) => tabsOf(s, place).map((t) => t.id);
     const both = { ...admin, isSuperAdmin: true };
     expect(ai(admin).workspace).toBe(true);
-    expect(tabs(ai(admin), 'c1')).toEqual(['connections', 'transcription']);
+    expect(tabs(ai(admin), 'c1')).toEqual(['connections', 'transcription', 'knowledge-search']);
     expect(ai(both).workspace).toBe('default');
-    expect(tabs(ai(both), 'c1')).toEqual(['connections', 'transcription']);
+    expect(tabs(ai(both), 'c1')).toEqual(['connections', 'transcription', 'knowledge-search']);
     expect(tabs(ai(both), 'default')).toEqual(['connections']);
     // in Personal there is nothing to pick, and who manages no workspace transcribes nothing
     expect(ai({ ...both, mode: 'personal' }).workspace).toBe(true);

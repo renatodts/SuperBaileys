@@ -27,7 +27,7 @@ export interface SettingsSection {
    */
   workspace?: true | 'all' | 'default';
   /** What `default` is called in this category, and the tab it does not have. */
-  ofPlatform?: { name: string; without: string };
+  ofPlatform?: { name: string; without: string[] };
 }
 
 type SettingsMe = Pick<Me, 'isSuperAdmin' | 'canManageTeam' | 'mode'> &
@@ -36,6 +36,11 @@ type SettingsMe = Pick<Me, 'isSuperAdmin' | 'canManageTeam' | 'mode'> &
 /** Where a workspace adds its AI connections and sees the ones the platform shares with it (AD-151). */
 export const aiConnectionsHref = (workspaceId: string) =>
   `/settings/ai?${new URLSearchParams({ tab: 'connections', workspace: workspaceId })}`;
+
+const KNOWLEDGE_SEARCH_TAB = 'knowledge-search';
+/** Where a workspace chooses how its knowledge base is searched (AD-152). */
+export const knowledgeSearchHref = (workspaceId: string) =>
+  `/settings/ai?${new URLSearchParams({ tab: KNOWLEDGE_SEARCH_TAB, workspace: workspaceId })}`;
 
 /** Whether "Platform" is one of the places to set up: in Personal the one workspace has all there is. */
 const setsPlatform = (me: SettingsMe) => me.isSuperAdmin && severalWorkspaces(me);
@@ -105,11 +110,17 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
       label: tr('settings.aiConnections'),
       icon: 'spark',
       workspace: managesPlatform ? 'default' : true,
-      ofPlatform: { name: tr('settings.sharedConnections'), without: 'transcription' },
+      ofPlatform: {
+        name: tr('settings.sharedConnections'),
+        without: ['transcription', KNOWLEDGE_SEARCH_TAB],
+      },
       tabs: [
         { id: 'connections', label: tr('settings.connections') },
         ...(me.canManageTeam
-          ? [{ id: 'transcription', label: tr('transcription.audioTranscription') }]
+          ? [
+              { id: 'transcription', label: tr('transcription.audioTranscription') },
+              { id: KNOWLEDGE_SEARCH_TAB, label: tr('knowledge.knowledgeBaseSearch') },
+            ]
           : []),
       ],
     });
@@ -119,7 +130,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
       label: tr('settings.brandAndDomain'),
       icon: 'brand',
       workspace: managesPlatform ? 'default' : true,
-      ofPlatform: { name: tr('settings.defaultBrand'), without: 'domain' },
+      ofPlatform: { name: tr('settings.defaultBrand'), without: ['domain'] },
       tabs: [
         { id: 'brand', label: tr('settings.brand') },
         { id: 'domain', label: tr('settings.domain') },
@@ -182,7 +193,7 @@ export const sharedConnectionsAddress = (me: SettingsMe): string =>
 /** The tabs of what is picked: the default brand has no domain. */
 export const tabsOf = (section: SettingsSection, place: string) =>
   place === PLATFORM_PLACE
-    ? section.tabs.filter((t) => t.id !== section.ofPlatform?.without)
+    ? section.tabs.filter((t) => !section.ofPlatform?.without.includes(t.id))
     : section.tabs;
 
 /** The person and the workspace, what is of it, and the platform. */

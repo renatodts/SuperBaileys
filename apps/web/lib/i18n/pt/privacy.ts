@@ -179,4 +179,5 @@ export const privacy: Record<keyof typeof en, string> = {
   erasedDealStore: '{who} mudou a venda na loja de um contato que teve os dados apagados',
   erasedOther: '{who} fez algo com um contato que teve os dados apagados',
   erasedAnother: 'um contato que teve os dados apagados',
+  receivesKnowledge: 'Busca na base de conhecimento',
 };

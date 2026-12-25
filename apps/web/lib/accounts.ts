@@ -659,6 +659,10 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
       return d.enabled
         ? tr('accounts.whoTurnedOnAudioTranscriptionWith', { who, connection: s('connection') })
         : tr('accounts.whoTurnedOffAudioTranscription', { who });
+    case 'knowledge_search.update':
+      return d.enabled
+        ? tr('accounts.whoTurnedOnKnowledgeSearch', { who, connection: s('connection') })
+        : tr('accounts.whoTurnedOffKnowledgeSearch', { who });
     case 'ai_skill.create':
       return tr('accounts.whoCreatedTheSkillName', { who, name: s('name') });
     case 'ai_skill.update':

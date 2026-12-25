@@ -176,4 +176,5 @@ export const privacy = {
   erasedDealStore: '{who} changed the store sale of a contact whose data was erased',
   erasedOther: '{who} did something with a contact whose data was erased',
   erasedAnother: 'a contact whose data was erased',
+  receivesKnowledge: 'Knowledge base search',
 } as const;

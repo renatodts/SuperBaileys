@@ -10,15 +10,17 @@ import { useT } from './i18n';
 export function ConnectionOptions({
   of,
   after,
+  disabled,
 }: {
   of: readonly ConnectionChoice[];
   /** Said after the name. */
   after?: (c: ConnectionChoice) => string;
+  disabled?: (c: ConnectionChoice) => boolean;
 }) {
   const tr = useT();
   const options = (list: readonly ConnectionChoice[]) =>
     list.map((c) => (
-      <option key={c.id} value={c.id}>
+      <option key={c.id} value={c.id} disabled={disabled?.(c)}>
         {c.name}
         {after?.(c)}
       </option>

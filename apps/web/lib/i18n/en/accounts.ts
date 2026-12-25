@@ -213,4 +213,6 @@ export const accounts = {
   whoCanceledTheDomainForWorkspace:
     '{who} canceled the registration of the domain {domain} of the workspace {workspace}',
   masterInvitationEnded: 'This invitation is no longer valid. Ask who invited you for a new one.',
+  whoTurnedOnKnowledgeSearch: '{who} set the connection {connection} for the knowledge base search',
+  whoTurnedOffKnowledgeSearch: '{who} turned off the knowledge base search with AI',
 } as const;

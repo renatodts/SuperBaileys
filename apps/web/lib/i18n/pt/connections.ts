@@ -97,4 +97,6 @@ export const connections: Record<keyof typeof en, string> = {
   connectionNoLongerAvailable: 'Conexão não mais disponível',
   leaveBlankToKeepTheCurrent: 'Deixe vazio para manter a chave atual, que termina em {keyHint}.',
   leaveBlankToKeep: 'Deixe vazio para manter a chave atual.',
+  usedBySearch: 'Usada na busca da base de conhecimento',
+  useAndSearch: '{use} · Busca na base de conhecimento',
 };

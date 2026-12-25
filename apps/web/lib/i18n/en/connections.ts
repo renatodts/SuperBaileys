@@ -94,4 +94,6 @@ export const connections = {
   connectionNoLongerAvailable: 'Connection no longer available',
   leaveBlankToKeepTheCurrent: 'Leave blank to keep the current key, which ends in {keyHint}.',
   leaveBlankToKeep: 'Leave blank to keep the current key.',
+  usedBySearch: 'Used by the knowledge base search',
+  useAndSearch: '{use} · Knowledge base search',
 } as const;

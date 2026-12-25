@@ -33,6 +33,7 @@ export interface Connection {
   /** In active workspaces alone, like the transcriptions. */
   agents: number;
   transcriptions: number;
+  searches: number;
   workspaceIds: string[];
   updatedAt: string;
   keyDropped?: boolean;
@@ -41,7 +42,7 @@ export interface Connection {
 /** A connection of the platform that a workspace may use: its key and limits are not the workspace's. */
 export type SharedConnection = Pick<
   Connection,
-  'id' | 'name' | 'preset' | 'agents' | 'transcriptions'
+  'id' | 'name' | 'preset' | 'agents' | 'transcriptions' | 'searches'
 >;
 
 /** `GET /workspaces/:id/ai-connections` (AD-151). */
@@ -95,8 +96,14 @@ export function keyProblem(
 /** Who uses a connection, in one line. */
 export function connectionUse(
   tr: Translate,
-  { agents, transcriptions }: Pick<Connection, 'agents' | 'transcriptions'>,
+  c: Pick<Connection, 'agents' | 'transcriptions' | 'searches'>,
 ): string {
+  const { agents, transcriptions, searches } = c;
+  if (searches > 0) {
+    return agents > 0 || transcriptions > 0
+      ? tr('connections.useAndSearch', { use: connectionUse(tr, { ...c, searches: 0 }) })
+      : tr('connections.usedBySearch');
+  }
   if (agents > 0)
     return tr(
       transcriptions > 0 ? 'connections.usedByAgentsAndAudio' : 'connections.usedByAgents',
@@ -143,6 +150,8 @@ export interface ConnectionChoice {
   knownImageModels: string[];
   /** The workspace's, not one the platform shares with it. */
   own: boolean;
+  /** Suggested for the knowledge base search; null when its provider has none (AD-152). */
+  embeddingModel?: string | null;
 }
 
 /** Whether photos reach this model (76-ai-vision criterion 3); `said` is a newer provider's answer. */
@@ -160,6 +169,8 @@ export interface UsageRow {
   calls: number;
   promptTokens: number;
   completionTokens: number;
+  /** Of the knowledge base search, with the same limit apart (AD-152). */
+  embedTokens: number;
   budget: number | null;
   /** 27-audio-transcription criterion 25 */
   audioSeconds: number;
@@ -398,8 +409,19 @@ export function inUseText(
           : tr('ai.byTheAudioTranscriptionOfTranscriptions', { transcriptions }),
     );
   }
+  const searches = Array.isArray(body.searchWorkspaces) ? body.searchWorkspaces.map(String) : [];
+  if (searches.length > 0) {
+    parts.push(
+      searches.every(named)
+        ? tr('ai.byTheKnowledgeSearchOf', {
+            listed: listed(tr, searches, Number(body.searches ?? searches.length)),
+          })
+        : tr('ai.byTheKnowledgeSearch'),
+    );
+  }
   if (parts.length === 0) return tr('ai.thisConnectionIsStillInUse');
-  const [first = '', second] = parts;
+  const second = parts.length > 1 ? parts.at(-1) : undefined;
+  const first = (second === undefined ? parts : parts.slice(0, -1)).join(', ');
   // after an "and N more" a second "and" would run on: a semicolon separates the two holders
   const join =
     agents > agentNames.length && agentNames.length > 0
