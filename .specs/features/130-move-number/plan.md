@@ -39,14 +39,14 @@ Both keep the link with the phone. Everything outside the two "waits" sections i
 
 ## Must never
 
-| Must never                                                    | Mechanism                                                                                               | Criterion |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------- |
-| Two sessions of one phone at a time                           | the change waits for the lock to be free, with the number not allowed to run meanwhile                  | 5, 6      |
-| Something of the old workspace is read in the new one         | only what the answer above names changes workspace; the bot, department, webhooks and store are let go  | 4, 9      |
-| A message is lost in between                                  | what was received is stored before the change; what comes later waits at WhatsApp for the reconnection  | 6, 7      |
-| A number stuck between two workspaces                         | the change is one transaction; until it, any failure or five minutes over puts the number back to work  | 8         |
-| Somebody who is not the super-admin moves a number            | the route asks for the super-admin's session on every request                                           | 1         |
-| The phone has to be linked again                              | no logout; credentials go with the number                                                               | 7         |
+| Must never                                            | Mechanism                                                                                              | Criterion |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------- |
+| Two sessions of one phone at a time                   | the change waits for the lock to be free, with the number not allowed to run meanwhile                 | 5, 6      |
+| Something of the old workspace is read in the new one | only what the answer above names changes workspace; the bot, department, webhooks and store are let go | 4, 9      |
+| A message is lost in between                          | what was received is stored before the change; what comes later waits at WhatsApp for the reconnection | 6, 7      |
+| A number stuck between two workspaces                 | the change is one transaction; until it, any failure or five minutes over puts the number back to work | 8         |
+| Somebody who is not the super-admin moves a number    | the route asks for the super-admin's session on every request                                          | 1         |
+| The phone has to be linked again                      | no logout; credentials go with the number                                                              | 7         |
 
 ## Shape
 
@@ -64,9 +64,9 @@ Migration: the two columns, the trigger, `wa_numbers_to_move()` (ids only, `SECU
 
 ## Surface
 
-| Route                      | Answer                                                                                                                                                             |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /admin/numbers/:id/move`  | `{label, phone, from, uses: {bot, department, webhooks, store}, counts, workspaces: [{id, name, room}]}`                                                       |
+| Route                          | Answer                                                                                                                                                              |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /admin/numbers/:id/move`  | `{label, phone, from, uses: {bot, department, webhooks, store}, counts, workspaces: [{id, name, room}]}`                                                            |
 | `POST /admin/numbers/:id/move` | 202. Body `{label, phone, from, to}`: 409 `number_changed`, 409 `already_moving`, 404 for an archived or unknown destination, 422 `limit_reached`, 400 for the same |
 
 ## Criteria
@@ -113,19 +113,19 @@ history, can be read, and never connects again. To settle in the plan:
 
 ## Side effects
 
-| Item               | Applies? | Where                                                             |
-| ------------------ | -------- | ----------------------------------------------------------------- |
-| Audit sentence     | yes      | 9, both catalogs                                                  |
-| Tenant isolation   | yes      | 9; composite keys, `agency_id` with `workspace_id`                |
-| Access             | yes      | 1                                                                 |
-| Error texts        | yes      | `number_changed`, `already_moving`, `limit_reached`               |
-| Queue or job       | yes      | the sweep, no new queue; 6, 8                                     |
-| Realtime           | yes      | `number` and `conversation` in both workspaces                    |
-| Migration          | yes      | additive; `pnpm compat:check`                                     |
-| Screen, copy       | yes      | 10 to 12; visual review                                           |
-| WhatsApp behaviour | yes      | 7: real-phone check, told to Renato                               |
-| Contact data       | yes      | depends on the answer                                             |
-| Docs, decisions    | yes      | user guide, architecture, privacy, self-hosting; a new AD         |
+| Item               | Applies? | Where                                                     |
+| ------------------ | -------- | --------------------------------------------------------- |
+| Audit sentence     | yes      | 9, both catalogs                                          |
+| Tenant isolation   | yes      | 9; composite keys, `agency_id` with `workspace_id`        |
+| Access             | yes      | 1                                                         |
+| Error texts        | yes      | `number_changed`, `already_moving`, `limit_reached`       |
+| Queue or job       | yes      | the sweep, no new queue; 6, 8                             |
+| Realtime           | yes      | `number` and `conversation` in both workspaces            |
+| Migration          | yes      | additive; `pnpm compat:check`                             |
+| Screen, copy       | yes      | 10 to 12; visual review                                   |
+| WhatsApp behaviour | yes      | 7: real-phone check, told to Renato                       |
+| Contact data       | yes      | depends on the answer                                     |
+| Docs, decisions    | yes      | user guide, architecture, privacy, self-hosting; a new AD |
 
 ## Out of scope
 
