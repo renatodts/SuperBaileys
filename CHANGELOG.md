@@ -4,6 +4,34 @@ What changes for who uses or runs SuperBaileys, version by version. While the nu
 with 0, a new middle number, as from v0.1 to v0.2, may have breaking changes. Before an update read **Breaking changes** of every
 version between yours and the new one, then follow [Update](https://github.com/renatodts/SuperBaileys/blob/main/docs/self-hosting.md#update).
 
+## Unreleased: v0.3.0
+
+AI agents find answers by meaning and send photos of products, and each workspace can have its own AI connections. Going back to v0.2.0: on
+Coolify, use Rollback on the four apps, the api first. Before that, turn off the knowledge base search of workspaces that use it. v0.2.0 counts
+the tokens of that search in the monthly limit of the agents until the month ends: raise the limit if they stop.
+
+### Breaking changes
+
+- **AI agents send the photo of a store's product as an image** when the customer wants to see it, up to three an answer, instead of writing its
+  address. It is on in every agent that searches the store's products, existing ones included, and needs object storage: without it the agent
+  goes on writing the address. To keep an agent from sending photos, say so in its instructions.
+
+### Added
+
+- **Search the knowledge base by meaning**: AI agents find the answer also when the customer uses other words. It is off until an admin of the
+  workspace picks a connection and an embedding model in Settings › AI connections › Knowledge base search. That provider then receives the
+  documents and what the agents look up, and may charge for it.
+- **Each workspace can have its own AI connections**, added by its admins with their own API keys in Settings › AI connections. Those of the
+  platform keep working and stay with the super-admin.
+- **Models are picked from a list with search** in AI agents, audio transcription, knowledge base search and the connection. A name that is not
+  on the list is still accepted.
+
+### Changed
+
+- **AI connections and audio transcription have a place of their own**, Settings › AI connections. Old links lead there.
+- **Devices shows the WhatsApp numbers of one workspace at a time**, with a selector beside the title.
+- Documents of the knowledge base are cut by subject. After the update the existing ones are cut again in the background, with nothing to do.
+
 ## v0.2.0
 
 There are no organizations any more: only the platform and its workspaces. Going back to v0.1.0: on Coolify, use Rollback on

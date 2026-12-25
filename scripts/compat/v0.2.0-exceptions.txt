@@ -1,0 +1,3 @@
+# Tests of v0.2.0 that cannot pass on this branch's database, and why.
+# Compares the exact list of tables: `kb_search` is new (migration 0094, AD-152).
+db | runMigrations (criterion 8) applies every migration to an empty database
