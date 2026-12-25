@@ -5,6 +5,9 @@ the tab, one link in the knowledge base while it is off, the use of the month ap
 **Break the plan:** round 1 (fresh agent) - 1 critical, 4 high, 6 medium, 1 low, all taken: the first two hits by words are always kept, or a code could be locked out; an edit or a new name
 clears the vector; the address of the connection is part of the choice; a passage the provider refuses is skipped instead of holding the rest; locks and one transaction for each document split again; late
 answers never touch a newer choice; taking a connection away is refused as deleting it is; slow providers hold only themselves; the update test gets a real document.
+**Review:** a fresh code reviewer and a fresh visual reviewer, one fix pass ([review.md](review.md)).
+**Side effects check:** audit, tenant isolation, access, error texts, queue, migration, update test, screen, copy, contact data, logs, docs, decisions - found and fixed: the test that lists who may call a model.
+**Docs check:** `docs/user-guide.md`, `docs/architecture.md`, `docs/decisions.md`, `docs/privacy.md`, `docs/privacy/processing-agreement.md`, `.specs/STATE.md`, the `AGENTS.md` of `packages/ai`, `packages/db` and `apps/worker`.
 
 ## Problem
 
@@ -150,7 +153,7 @@ S1 (1 to 5), S2 (6 to 12), S3 (13 to 17), S4 (18, 19), which waits for 131's scr
 ## Measured while building
 
 - Words are weighted by rarity, so a code or a rare name found by words is not lost among passages near in meaning. Same corpus, 56 questions, right passage among the first 5 / 8: words alone 31 / 32, joined 54 / 55.
-- Speed with 13,000 passages in one workspace: words 128 ms, both 240 ms (median), 272 ms at most; the event loop waits 12 ms at most.
+- Speed with 13,000 passages in one workspace: words 128 ms, both 240 ms (median), 272 ms at most; the event loop waits 12 ms at most. Read a page at a time after the review, the vectors alone take 93 ms (1,024 numbers) or 235 ms (3,072).
 - `bge-m3` itself is not measured yet: it needs a real connection. In dev, before a version tag: at least 50 of the 56 questions in the first 8, else Renato decides.
 
 ## Out of scope

@@ -68,7 +68,7 @@ export const knowledge: Record<keyof typeof en, string> = {
   checkTheKeyThere: 'Confira a chave de API em Conexões.',
   checkTheKey: 'Conferir a chave de API',
   platformFixesTheKey: 'Quem administra a plataforma pode corrigir.',
-  offSearchByWords: 'Nenhuma (busca por palavras)',
+  offSearchByWords: 'Desligada (busca por palavras)',
   searchSentTo: 'Este provedor recebe os documentos e as perguntas.',
   noEmbeddingsHere: ' (não oferece esta busca)',
   searchModelExample: 'Ex.: text-embedding-3-small',

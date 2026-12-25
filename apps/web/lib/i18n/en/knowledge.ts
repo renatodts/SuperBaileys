@@ -65,7 +65,7 @@ export const knowledge = {
   checkTheKeyThere: 'Check the API key in Connections.',
   checkTheKey: 'Check the API key',
   platformFixesTheKey: "The platform's administrator can fix it.",
-  offSearchByWords: 'None (search by words)',
+  offSearchByWords: 'Off (search by words)',
   searchSentTo: 'Documents and questions are sent to this provider.',
   noEmbeddingsHere: " (doesn't offer this search)",
   searchModelExample: 'E.g. text-embedding-3-small',
