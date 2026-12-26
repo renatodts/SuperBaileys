@@ -194,7 +194,6 @@ export const ai: Record<keyof typeof en, string> = {
   noModelFound: 'Nenhum modelo encontrado. Você pode usar o nome digitado.',
   modelsForConversations: 'Para conversas',
   modelsForTranscription: 'Para transcrição de áudio',
-  modelsForKnowledge: 'Para busca na base de conhecimento',
   otherModels: 'Outros modelos',
   optionalSaveToSeeModels: 'Opcional. Salve a conexão para ver os modelos.',
   showModels: 'Ver modelos',

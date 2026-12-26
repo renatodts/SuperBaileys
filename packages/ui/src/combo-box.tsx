@@ -28,7 +28,7 @@ export interface ComboBoxProps {
   listLabel: string;
   /** Two ways of writing one option, to mark the current one. Default: the same text. */
   same?: (a: string, b: string) => boolean;
-  /** In place of the list when it has nothing to show; `typed`: because of what was typed. */
+  /** In place of the list when it has nothing to show, null for no box at all; `typed`: because of what was typed. */
   empty: (typed: boolean) => ReactNode;
   loading?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -76,6 +76,8 @@ export function ComboBox({
   const options = rows.flatMap((g) => g.options);
   const active = moved ?? comboStart(options, value, query, same);
   const marked = options[active];
+  const nothing = open && !loading && options.length === 0 ? empty(!!query?.trim()) : null;
+  const shown = open && (!!loading || options.length > 0 || nothing !== null);
 
   const show = (on: boolean) => {
     if (on === open) return;
@@ -196,8 +198,8 @@ export function ComboBox({
         id={id}
         type="text"
         role="combobox"
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
+        aria-expanded={shown}
+        aria-controls={shown ? listId : undefined}
         aria-autocomplete="list"
         aria-activedescendant={open && marked !== undefined ? `${listId}-${active}` : undefined}
         aria-describedby={describedBy}
@@ -232,7 +234,7 @@ export function ComboBox({
         className="ui-combo-open"
         aria-label={listLabel}
         title={listLabel}
-        aria-expanded={open}
+        aria-expanded={shown}
         // the arrow keys of the box do the same
         tabIndex={-1}
         disabled={disabled}
@@ -247,7 +249,7 @@ export function ComboBox({
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
-      {open && (
+      {shown && (
         // biome-ignore lint/a11y/noStaticElementInteractions: the press must not take the focus from the box
         <div
           ref={list}
@@ -270,7 +272,7 @@ export function ComboBox({
           ) : (
             options.length === 0 && (
               <p className="ui-combo-empty" role="status">
-                {empty(!!query?.trim())}
+                {nothing}
               </p>
             )
           )}

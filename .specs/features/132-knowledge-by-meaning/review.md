@@ -24,3 +24,12 @@ Isolation, access, key handling, races, metering and logs were read with nothing
   what to do when no connection offers the search.
 - Found before the reviewer: the empty state spoke of audio, lines without room, and the link of another workspace that opened the last one used.
 - Left: a notice on the knowledge base page while the search is stopped. "Off" stays the first connection, with no `Switch`, as the plan decided.
+
+## After delivery
+
+2026-12-25, the list of only embedding models: one fresh code reviewer, one fresh visual reviewer, then one fix pass.
+
+- Fixed: an embedding model the provider names was offered for conversations; a failed second call read as "no model"; names such as
+  `paraphrase-multilingual` were not known; no note for a chat model when only the provider says which make embeddings; a list cut at 2,000.
+- Fixed on the screen: the message names the feature and says that a name can be typed; with nothing to list, no box opens over "Save".
+- Left: the tabs' cut edge on a phone, the two kinds of arrow and the height of the list's rows on a phone, all older than this.
