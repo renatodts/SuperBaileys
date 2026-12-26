@@ -8,7 +8,7 @@
 # exists, and before a version tag. Needs `pnpm infra:up`, the version's git tag and `redis-server`.
 set -euo pipefail
 
-BASE="${COMPAT_BASE:-v0.1.0}"
+BASE="${COMPAT_BASE:-v0.2.0}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 HERE="$ROOT/scripts/compat"
 OLD="${TMPDIR:-/tmp}/superbaileys-compat-$BASE" # made by this script, thrown away and made again
