@@ -4,7 +4,7 @@ What changes for who uses or runs SuperBaileys, version by version. While the nu
 with 0, a new middle number, as from v0.1 to v0.2, may have breaking changes. Before an update read **Breaking changes** of every
 version between yours and the new one, then follow [Update](https://github.com/renatodts/SuperBaileys/blob/main/docs/self-hosting.md#update).
 
-## Unreleased: v0.3.0
+## v0.3.0
 
 AI agents find answers by meaning and send photos of products, and each workspace can have its own AI connections. Going back to v0.2.0: on
 Coolify, use Rollback on the four apps, the api first. Before that, turn off the knowledge base search of workspaces that use it. v0.2.0 counts
@@ -24,7 +24,7 @@ the tokens of that search in the monthly limit of the agents until the month end
 - **Each workspace can have its own AI connections**, added by its admins with their own API keys in Settings › AI connections. Those of the
   platform keep working and stay with the super-admin.
 - **Models are picked from a list with search** in AI agents, audio transcription, knowledge base search and the connection. A name that is not
-  on the list is still accepted.
+  on the list is still accepted. The knowledge base search lists only models that work there and says when a connection has none.
 
 ### Changed
 
