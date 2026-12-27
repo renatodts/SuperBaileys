@@ -550,7 +550,7 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   conditions, and choose the one bot of each number on the Devices page. A handoff leaves a private summary for the team.
   Disable bots for a contact or just the current chat in the **Contact** tab of the conversation.
   A first message that already asks for a person (the flow's handoff words) gets only the handoff
-  reply. After a run ends, the bot waits 12 hours by default before answering again.
+  reply. After a run ends, the bot waits 12 hours by default before answering again (see **Continuous service** for a bot that does not wait).
   You can change this delay under **Resume after**. Each conversation allows up to three runs a day.
 - **Loops:** a flow may go back to an earlier block. If it goes round without the customer writing, the same text of a
   message block is sent only once, and the next **AI chat** that already acted waits for their answer. An AI that comes back
@@ -620,6 +620,17 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   or started using it. A created bot is born inactive and without a number. It uses an
   AI connection that the workspace may use (one with a model) and at most 30% of its monthly token limit for the workspace, checks
   included, so the bots keep the rest. Save your edits on the page before asking for changes.
+- **Continuous service** (in a flow's settings, off by default) is for bots that serve customers without always going to an
+  attendant. When the customer stops answering for 30 minutes, the message limit is reached in an AI chat, or the AI chat gives its last
+  answer, the bot closes the service instead of leaving it waiting, and answers at once when the customer returns, so the
+  hours to answer again do not apply. The flow starts from its beginning. If an AI chat took part, the AI writes a short summary of
+  what the customer wants, what was agreed and what is pending: the team sees it as an internal note, and the AI goes on from
+  it in the next service. Each summary is one more call to the model.
+  A person is still called when the customer or the flow asks for one, when the AI fails or its tokens end, after invalid answers, when the limit stops a flow outside an AI chat, or
+  when a message of the customer has no answer. **Daily bot message limit per customer** (100 by default, up to 500)
+  keeps two robots from talking forever: past it the conversation waits for a person, and the bot stays silent there until a person
+  lets it back in. A flow that only gives a notice keeps the hours to answer again. Groups and
+  webhooks are not affected.
 - **Simulate typing** (per flow, off by default) makes the bot answer after a pause:
   each reply waits a random time between the flow's **Minimum wait** and **Maximum wait** seconds (1 to 120),
   shows "typing…" on the customer's phone for a time that fits the text, and a turn with several

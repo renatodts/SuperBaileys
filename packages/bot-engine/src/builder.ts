@@ -47,6 +47,8 @@ export interface FlowSettings {
   entry: BuilderEntry;
   maxMessages: number;
   reentryHours: number;
+  /** The service closes by itself and the bot goes on when the customer is back (AD-153). */
+  continuous: { on: boolean; dailyMessages: number };
   simulate: { on: boolean; minSeconds: number; maxSeconds: number };
   handoffKeywords: string[];
 }
@@ -85,6 +87,7 @@ const flowPatch = z
       .optional(),
     maxMessages: z.number().optional(),
     reentryHours: z.number().optional(),
+    continuous: z.object({ on: z.boolean(), dailyMessages: z.number() }).strict().optional(),
     simulate: z
       .object({ on: z.boolean(), minSeconds: z.number(), maxSeconds: z.number() })
       .strict()
@@ -370,6 +373,7 @@ const newFlow = (timezone: string): FlowSettings => ({
   entry: NEW_ENTRY(timezone),
   maxMessages: 20,
   reentryHours: 12,
+  continuous: { on: false, dailyMessages: 100 },
   simulate: { on: false, minSeconds: 3, maxSeconds: 12 },
   handoffKeywords: ['atendente', 'humano', 'pessoa'],
 });
@@ -545,6 +549,7 @@ function flowForModel(alias: string, s: FlowSettings, v: BuilderView, draft: Bui
     entry: s.entry,
     maxMessages: s.maxMessages,
     returnAfterHours: s.reentryHours,
+    continuousService: s.continuous,
     simulateAttendant: s.simulate,
     attendantWords: s.handoffKeywords,
   };
@@ -874,6 +879,15 @@ export const BUILDER_TOOLS: AiToolSpec[] = [
               returnAfterHours: {
                 type: 'integer',
                 description: 'Horas até atender de novo, 1 a 168.',
+              },
+              continuousService: {
+                type: 'object',
+                description:
+                  'Atendimento contínuo: quando o cliente para de responder ou o limite de mensagens chega, o atendimento é encerrado sem ir para um atendente e o bot retoma a conversa quando o cliente volta (returnAfterHours deixa de valer). dailyMessages: máximo de mensagens do bot por dia com o mesmo cliente, 1 a 500; depois disso, um atendente assume.',
+                properties: {
+                  on: { type: 'boolean' },
+                  dailyMessages: { type: 'integer' },
+                },
               },
               simulateAttendant: {
                 type: 'object',
@@ -1358,6 +1372,13 @@ export function mergeProposal(
     if (has(raw, 'returnAfterHours')) {
       item.patch.reentryHours = whole(raw.returnAfterHours, now.reentryHours);
     }
+    if (isObj(raw.continuousService)) {
+      const { on, dailyMessages } = raw.continuousService;
+      item.patch.continuous = {
+        on: typeof on === 'boolean' ? on : now.continuous.on,
+        dailyMessages: whole(dailyMessages, now.continuous.dailyMessages),
+      };
+    }
     if (isObj(raw.simulateAttendant)) {
       const sim = raw.simulateAttendant;
       const on = typeof sim.on === 'boolean' ? sim.on : now.simulate.on;
@@ -1800,6 +1821,14 @@ function flowPreview(cat: BuilderCatalog, item: FlowItem, n: NameBook): PreviewI
   row('trigger', (x) => entryText(x.entry), p.entry !== undefined);
   row('maxMessages', (x) => String(x.maxMessages), p.maxMessages !== undefined);
   row('reentry', (x) => `${x.reentryHours} h`, p.reentryHours !== undefined);
+  row(
+    'continuous',
+    (x) =>
+      x.continuous.on
+        ? { code: 'perDay', values: { max: String(x.continuous.dailyMessages) } }
+        : { code: 'off' },
+    p.continuous !== undefined,
+  );
   row(
     'simulate',
     (x) =>

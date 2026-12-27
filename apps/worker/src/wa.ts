@@ -37,6 +37,7 @@ import {
   enqueueBotHttp,
   enqueueBotJob,
   enqueueBotMcp,
+  enqueueBotSummary,
   enqueueMediaFetch,
   enqueuePresence,
   enqueueRead,
@@ -332,6 +333,13 @@ export async function deliverBot(outcome: BotOutcome, options: BotDeliveryOption
     await enqueueBotMcp(
       options.connection,
       { type: 'bot.mcp', ...outcome.schedule.mcp, at },
+      prefix,
+    );
+  }
+  if (outcome.schedule.summary) {
+    await enqueueBotSummary(
+      options.connection,
+      { type: 'bot.summary', ...outcome.schedule.summary, at },
       prefix,
     );
   }

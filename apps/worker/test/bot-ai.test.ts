@@ -36,6 +36,7 @@ import { eq, sql } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type BotAiOptions, processBotAi, startBotAiWorker, webTools } from '../src/bot-ai.js';
+import { processBotSummary } from '../src/bot-summary.js';
 import { startWaWorkers } from '../src/wa.js';
 
 // 16-ai-step in the worker: a customer message in an AI step becomes a model call and a bot
@@ -293,6 +294,47 @@ describe('the AI step in the worker', () => {
       completionTokens: 5,
       outcome: 'ok',
     });
+  });
+
+  it('sums up a service the bot closed, and stores nothing when the provider fails (134)', async () => {
+    const scope = { workspaceIds: [number.workspaceId] };
+    const set = (maxMessages: number, on: boolean) =>
+      withTenant(app.db, scope, (tx) =>
+        updateAgent(tx, actor, flowId, { maxMessages, continuous: { on, dailyMessages: 100 } }),
+      );
+    await set(1, true);
+    const closed = async () => {
+      const job = await direct(phone(), 'quero o X2');
+      await processBotAi(app.db, job, options());
+      expect((await runOf(job.runId))?.state).toMatchObject({ closed: true });
+      const { workspaceId, conversationId, runId } = job;
+      return { type: 'bot.summary', workspaceId, conversationId, runId, at: job.at };
+    };
+    const summaries = async (conversationId: string) =>
+      (
+        await withSystem(owner.db, (tx) =>
+          tx
+            .select()
+            .from(schema.messages)
+            .where(eq(schema.messages.conversationId, conversationId)),
+        )
+      ).filter((m) => (m.payload as { aiSummary?: true }).aiSummary);
+
+    const failing = await closed();
+    provider.on('/chat/completions', { status: 401, json: { error: { message: 'no' } } });
+    expect(await processBotSummary(app.db, failing, options())).toMatchObject({
+      status: 'error',
+      code: 'ai_auth',
+    });
+    provider.reset('/chat/completions');
+    expect(await summaries(failing.conversationId)).toEqual([]);
+
+    // the job its own turn asked for, through the queue
+    const job = await closed();
+    await waitFor(async () => (await summaries(job.conversationId)).length === 1);
+    expect(await processBotSummary(app.db, job, options())).toMatchObject({ status: 'skip' });
+    expect((await usageOf(job.runId)).length).toBe(2);
+    await set(20, false);
   });
 
   it('looks a product up in the store of the workspace (119 criteria 2, 6)', async () => {

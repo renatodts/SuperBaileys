@@ -203,6 +203,11 @@ export const flow = {
   minutesWithoutAReply: 'Time without a reply',
   botMessageLimitPerService: 'Bot message limit per service',
   answerAgainAfter: 'Answer the same customer again after',
+  whenTheCustomerReturns: 'When the customer returns',
+  continuousService: 'Continuous service',
+  closesAndPicksUpWhenTheyReturn:
+    'The bot closes the service and picks the conversation up when the customer returns.',
+  dailyMessageLimitPerCustomer: 'Daily bot message limit per customer',
   answersAfterAPauseAndShows:
     'Waits a little and shows “typing…” before each message. Meanwhile the phone may not show notifications.',
   waitAtLeast: 'Wait at least',
@@ -310,4 +315,5 @@ export const flow = {
   handingOver: 'Passing to an attendant',
   paceOfTheAnswers: 'Pace of the answers',
   thenWaitsForAnAttendant: 'After that, the conversation waits for an attendant.',
+  thenTheServiceIsClosed: 'After that, the service is closed.',
 } as const;

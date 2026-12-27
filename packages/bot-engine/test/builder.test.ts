@@ -29,6 +29,7 @@ const flowOf = (name: string, flow: Flow, over: Partial<FlowSettings> = {}): Flo
   entry: { mode: 'always', minutes: null, timezone: 'America/Sao_Paulo', hours: {} },
   maxMessages: 20,
   reentryHours: 12,
+  continuous: { on: false, dailyMessages: 100 },
   simulate: { on: false, minSeconds: 3, maxSeconds: 12 },
   handoffKeywords: ['atendente'],
   ...over,
@@ -211,6 +212,7 @@ describe('mergeProposal (criterion 7)', () => {
             target: 'F1',
             entry: { mode: 'always', hours: { '1': ['08:00-18:00'] } },
             simulateAttendant: { on: false, minSeconds: 9 },
+            continuousService: { on: true },
           },
         ],
       }),
@@ -218,6 +220,7 @@ describe('mergeProposal (criterion 7)', () => {
     const f = d.items[0];
     expect(f?.kind === 'flow' && f.patch.entry?.hours).toEqual({});
     expect(f?.kind === 'flow' && f.patch.simulate?.minSeconds).toBe(3);
+    expect(f?.kind === 'flow' && f.patch.continuous).toEqual({ on: true, dailyMessages: 100 });
   });
 
   it('names an unknown alias, tool, tag and field and leaves the draft alone', () => {

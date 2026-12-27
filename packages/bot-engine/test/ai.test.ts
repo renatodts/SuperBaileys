@@ -10,6 +10,7 @@ import {
   type Flow,
   memoryPart,
   NO_NEW_CUSTOMER_MESSAGE,
+  PAUSED_NOTICE,
   type RunContext,
   readAiAnswer,
   routeTools,
@@ -270,6 +271,24 @@ describe('the model contract (criteria 6, 7, 10, 10a)', () => {
     expect(silent.at(-1)?.content).toBe(NO_NEW_CUSTOMER_MESSAGE);
     // with nothing before, nothing is said about it
     expect(aiMessages('', step, {}, [said('in', 'oi')])[0]?.content).not.toContain('Histórico');
+  });
+
+  it('the summary and a service that stopped halfway may be taken up again (134 criterion 8)', () => {
+    const context = [
+      { direction: 'in' as const, kind: 'text', text: 'quero o X2', earlier: 'paused' as const },
+      { direction: 'in' as const, kind: 'text', text: 'oi' },
+    ];
+    const [system, history] = aiMessages('', step, {}, context, {
+      summary: '# Quer o X2\n\n- Pendente:   a cor',
+    });
+    expect(system?.content).toContain(`${EARLIER_NOTICE}\n\n${PAUSED_NOTICE}`);
+    expect(history?.content).toContain(
+      'Resumo do último atendimento:\n- Quer o X2\n- Pendente: a cor\n\n',
+    );
+    expect(history?.content).toContain('parado no meio:\n- Cliente: quero o X2');
+    // every other bot keeps the prompt it had
+    const closed = context.map((m) => (m.earlier ? { ...m, earlier: 'closed' as const } : m));
+    expect(aiMessages('', step, {}, closed)[0]?.content).not.toContain(PAUSED_NOTICE);
   });
 
   it('ends with the discretion notice after the tool notice, with tools and skills', () => {

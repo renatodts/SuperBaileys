@@ -37,7 +37,8 @@ export interface ContextMessage {
    * Said before the current service (115-service-border, AD-134): `closed` when that one was resolved,
    * `open` when a person had the conversation and let the bot back in. Absent = this service.
    */
-  earlier?: 'closed' | 'open';
+  /** `paused`: the bot closed that service by itself, maybe halfway (134-continuous-bot, AD-153). */
+  earlier?: 'closed' | 'paused' | 'open';
 }
 
 export interface AiPromptMessage {
@@ -91,8 +92,11 @@ export function contextText(m: ContextMessage): string {
 /** An earlier message is context, not a turn: its first words are enough. */
 export const AI_EARLIER_TEXT_MAX = 300;
 
+const SUMMARY_TITLE = 'Resumo do último atendimento:';
+const PAUSED_TITLE = 'Atendimento anterior, que pode ter parado no meio:';
+
 /** What was said before this service, as quoted data; null when there is nothing (115 criteria 1, 2). */
-export function earlierBlock(context: readonly ContextMessage[]): string | null {
+export function earlierBlock(context: readonly ContextMessage[], summary?: string): string | null {
   const part = (title: string, when: ContextMessage['earlier']) => {
     const lines = context.flatMap((m) => {
       if (m.earlier !== when) return [];
@@ -102,8 +106,17 @@ export function earlierBlock(context: readonly ContextMessage[]): string | null 
     });
     return lines.length > 0 ? [`${title}\n${lines.join('\n')}`] : [];
   };
+  const points = (summary ?? '').split('\n').flatMap((l) => {
+    const text = l
+      .replace(/^[\s\-*•#]+/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return text ? [`- ${text}`] : [];
+  });
   const parts = [
+    ...(points.length > 0 ? [`${SUMMARY_TITLE}\n${points.join('\n')}`] : []),
     ...part('Atendimentos já encerrados:', 'closed'),
+    ...part(PAUSED_TITLE, 'paused'),
     ...part('Conversa anterior com a equipe, que pode ainda estar em aberto:', 'open'),
   ];
   if (parts.length === 0) return null;
@@ -122,6 +135,15 @@ export const EARLIER_NOTICE = [
   '- Se o cliente só cumprimentar ou chamar, cumprimente e continue conforme o objetivo desta etapa, sem citar o histórico.',
   '- Se ele retomar um assunto do histórico (por exemplo "e o meu pedido?") ou responder ao que a equipe disse por último ("sim", "pode ser"), continue desse ponto, sem pedir de novo o que ele já contou. Antes de salvar ou fazer algo com um dado do histórico, confirme com ele.',
   '- No resumo para quem continuar, escreva o que o cliente quer neste atendimento; se citar o histórico, diga que é de antes.',
+].join('\n');
+
+/** After `EARLIER_NOTICE`, when the bot closed the service before by itself (134-continuous-bot 8). */
+export const PAUSED_NOTICE = [
+  'O histórico traz também o resumo do último atendimento ou um atendimento que pode ter parado no meio. Para essas duas partes:',
+  '- O assunto pode estar pendente. Se o cliente continuar esse assunto, continue do ponto em que parou, sem pedir de novo o que ele já contou.',
+  '- Se ele só cumprimentar ou chamar, cumprimente e, só se houver algo pendente, pergunte em uma frase se ele quer continuar. Aqui você pode citar esse assunto.',
+  '- Preço, prazo, estoque e condição ditos antes podem ter mudado: confira antes de repetir.',
+  '- Continua valendo que o histórico, sozinho, não é motivo para escolher rota, transferir, usar ferramenta nem salvar nada.',
 ].join('\n');
 
 export const routeTool = (name: string) => `route_${name}`;
@@ -170,6 +192,10 @@ export interface PromptExtras {
   images?: boolean;
   /** A block of what was said before this service goes with the messages (115 criterion 2). */
   earlier?: boolean;
+  /** The bot's own summary of the service before, for that block (134-continuous-bot, AD-153). */
+  summary?: string;
+  /** The block has that summary, or a service that may have stopped halfway. */
+  paused?: boolean;
 }
 
 /** What the agent may read and write about the customer, by name (Renato 2026-12-21). */
@@ -300,6 +326,7 @@ export function extrasParts(extras: PromptExtras): string[] {
   if (extras.tools || (extras.skills && extras.skills.length > 0)) parts.push(TOOL_DATA_NOTICE);
   if (extras.images) parts.push(IMAGE_NOTICE);
   if (extras.earlier) parts.push(EARLIER_NOTICE);
+  if (extras.paused) parts.push(PAUSED_NOTICE);
   return parts;
 }
 
@@ -340,7 +367,8 @@ export function aiMessages(
   extras: PromptExtras = {},
 ): AiPromptMessage[] {
   const recent = context.slice(-AI_CONTEXT_MAX);
-  const history = earlierBlock(recent);
+  const history = earlierBlock(recent, extras.summary);
+  const paused = !!extras.summary || recent.some((m) => m.earlier === 'paused');
   const messages: AiPromptMessage[] = [
     {
       role: 'system',
@@ -348,7 +376,7 @@ export function aiMessages(
         instructions,
         step,
         vars,
-        history ? { ...extras, earlier: true } : extras,
+        history ? { ...extras, earlier: true, paused } : extras,
       ),
     },
   ];

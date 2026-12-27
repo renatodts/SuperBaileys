@@ -110,6 +110,7 @@ const flowSettings = (r: FlowRow): FlowSettings => ({
   },
   maxMessages: r.maxMessages,
   reentryHours: r.reentryHours,
+  continuous: { on: r.continuous, dailyMessages: r.dailyMessages },
   simulate: { on: r.simulateTyping, minSeconds: r.replyDelayMinS, maxSeconds: r.replyDelayMaxS },
   handoffKeywords: r.handoffKeywords,
 });
@@ -1059,6 +1060,7 @@ const REFUSAL: Record<string, string> = {
   invalid_skills: 'skill inválida ou mais de 20 skills',
   invalid_mcp_tools: 'ferramenta MCP inválida ou mais de 30',
   invalid_reentry: 'voltarDepoisHoras de 1 a 168',
+  invalid_daily_messages: 'continuousService.dailyMessages de 1 a 500',
   invalid_reply_delay: 'simularAtendente: segundos de 1 a 120, mínimo menor ou igual ao máximo',
   invalid_request: 'algum valor está fora do permitido (nome, horário, limite ou palavras)',
 };

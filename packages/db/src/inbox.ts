@@ -493,7 +493,12 @@ const customerWakes = (departmentId: string | null) => ({
   botHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.botHold} end`,
   // The number's department on a reopening, or when nobody has it and it has none
   // (58-inbox-queues criterion 3).
-  departmentId: sql`case when ${conversations.status} = 'resolved' then ${departmentId}::uuid when ${conversations.ownerType} <> 'user' then coalesce(${conversations.departmentId}, ${departmentId}::uuid) else ${conversations.departmentId} end`,
+  // A department whose own bot closed the service keeps it, so that bot answers again (AD-153);
+  // its trigger is stored as `queue`.
+  departmentId: sql`case when ${conversations.status} = 'resolved' and not exists (
+    select 1 from bot_runs r where r.conversation_id = ${conversations}.id and r.trigger = 'queue'
+      and r.state->>'closed' = 'true' and r.ended_at = ${conversations}.resolved_at
+  ) then ${departmentId}::uuid when ${conversations.ownerType} <> 'user' then coalesce(${conversations.departmentId}, ${departmentId}::uuid) else ${conversations.departmentId} end`,
   departmentHold: sql`case when ${conversations.status} = 'resolved' then false else ${conversations.departmentHold} end`,
   departmentSkipUserId: sql`case when ${conversations.status} = 'resolved' then null else ${conversations.departmentSkipUserId} end`,
 });
@@ -767,6 +772,25 @@ function advanceTo(target: Exclude<MessageStatus, 'pending' | 'failed'>) {
 }
 
 /**
+ * The limit closed the service together with an answer that then failed to leave: the customer still
+ * waits, so a person takes it (134-continuous-bot criterion 2).
+ */
+async function reopenUnanswered(tx: Tx, conversationId: string, runId: string): Promise<void> {
+  await tx
+    .update(conversations)
+    .set({ status: 'waiting', resolvedAt: null, botHold: true, updatedAt: new Date() })
+    .where(
+      and(
+        eq(conversations.id, conversationId),
+        eq(conversations.status, 'resolved'),
+        sql`exists (select 1 from bot_runs r where r.id::text = ${runId}
+          and r.end_reason = 'limit' and r.state->>'closed' = 'true'
+          and r.ended_at = ${conversations}.resolved_at)`,
+      ),
+    );
+}
+
+/**
  * Applies one `wa.message.update` (criteria 20, 21). Returns what changed; `missing` when it
  * points to a message not stored (yet) - the caller retries it (break H2); null when it needs
  * nothing (a send that has no inbox row, e.g. from the CLI).
@@ -792,8 +816,13 @@ export async function applyMessageUpdate(
         .update(messages)
         .set({ status: 'failed', failureReason: e.reason ?? 'unknown' })
         .where(and(where, eq(messages.status, 'pending')))
-        .returning({ ...ret, dealId: sql<string | null>`${messages.payload} ->> 'sale'` });
+        .returning({
+          ...ret,
+          dealId: sql<string | null>`${messages.payload} ->> 'sale'`,
+          runId: sql<string | null>`${messages.payload} ->> 'botRunId'`,
+        });
       const changed = done(rows);
+      if (rows[0]?.runId) await reopenUnanswered(tx, rows[0].conversationId, rows[0].runId);
       const dealId = rows[0]?.dealId;
       return changed && dealId ? { ...changed, dealId } : changed;
     };

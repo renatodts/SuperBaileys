@@ -24,6 +24,7 @@ import {
 } from '@superbaileys/bot-engine';
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { audit } from './accounts.js';
+import { countedCalls } from './ai.js';
 import {
   type CrmCall,
   commitCrmCall,
@@ -50,6 +51,7 @@ import {
   failSays,
   latestPlannedDue,
   moveSaysBehind,
+  notStruck,
   OPENING_WAIT_MS,
   planOpening,
   planSays,
@@ -68,6 +70,7 @@ import {
 } from './department-bot.js';
 import { fieldContext, sameValue } from './field-values.js';
 import {
+  botMessagesSince,
   entryLimit,
   fastReplies,
   GROUP_HOLD_REASONS,
@@ -95,6 +98,7 @@ import {
   takeBotReadReceipts,
 } from './inbox.js';
 import {
+  aiUsage,
   botAgents,
   botRuns,
   contacts,
@@ -133,6 +137,7 @@ export type BotEndReason =
   | 'human'
   | 'customer_asked'
   | 'limit'
+  | 'daily_limit'
   | 'agent_off'
   | 'idle'
   | 'conversation_off'
@@ -186,6 +191,8 @@ export interface BotSchedule {
   http?: InboxTenant & { conversationId: string; runId: string; turn: number };
   /** `bot.mcp`: deferred MCP writes of a committed turn (56-bot-reevaluate criterion 12). */
   mcp?: McpSchedule;
+  /** `bot.summary` of a service the bot closed (134-continuous-bot criterion 6). */
+  summary?: InboxTenant & { conversationId: string; runId: string };
 }
 
 export interface BotOutcome {
@@ -203,7 +210,7 @@ export interface BotOutcome {
 
 export const none = (): BotOutcome => ({ sends: [], schedule: {}, changed: null, contactId: null });
 
-type Conversation = typeof conversations.$inferSelect;
+export type Conversation = typeof conversations.$inferSelect;
 type Run = typeof botRuns.$inferSelect;
 type Agent = typeof botAgents.$inferSelect;
 type Contact = typeof contacts.$inferSelect;
@@ -219,6 +226,7 @@ export const END_REASON_TEXT: Record<BotEndReason, string> = {
   handoff: 'transferiu para atendente',
   customer_asked: 'cliente pediu atendente',
   limit: 'limite de mensagens',
+  daily_limit: 'limite de mensagens do dia',
   human: 'atendente assumiu',
   flow_changed: 'fluxo alterado',
   agent_off: 'agente desligado',
@@ -309,6 +317,8 @@ export type BotEvent =
       /** This end resolved the conversation, and whose goodbye may be stored after it (AD-134). */
       resolvedAt?: string;
       botRunId?: string;
+      /** Closed by silence or by the limit, so it may have stopped halfway (AD-153). */
+      paused?: true;
     }
   | { event: 'bot_webhook'; agentName: string; webhook: string }
   | { event: 'bot_route'; agentName: string; aiAgentName: string; route: string }
@@ -409,6 +419,89 @@ async function unanswered(tx: Tx, c: Conversation, run: Run, state: RunState): P
 }
 
 /**
+ * Whether the customer waits on the business: nothing answers the last thing they wrote, one that no
+ * job looked at included, or a part of the answer did not leave. With `sentOnly` one still on its
+ * way does not count as an answer either (134-continuous-bot criterion 2).
+ */
+async function waitsForUs(tx: Tx, c: Conversation, run: Run, sentOnly: boolean): Promise<boolean> {
+  const said = await tx
+    .select({ at: messages.createdAt, turnAt: messages.botTurnAt, payload: messages.payload })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, c.id),
+        eq(messages.direction, 'in'),
+        sql`${messages.payload}->'history' is null`,
+        or(
+          isNotNull(messages.botTurnAt),
+          // one from before the run is what it answered, on a number whose own messages no bot looks at
+          gt(messages.createdAt, run.startedAt),
+        ),
+      ),
+    )
+    .orderBy(desc(sql`coalesce(${messages.botTurnAt}, ${messages.createdAt})`))
+    .limit(20);
+  const last = said.find((m) => !isPhoneOnly(m.payload));
+  const answers = await tx
+    .select({ status: messages.status, kind: messages.kind })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, c.id),
+        eq(messages.direction, 'out'),
+        notAutomatic(),
+        notStruck(),
+        gte(messages.createdAt, last ? (last.turnAt ?? last.at) : run.startedAt),
+      ),
+    );
+  // a photo that failed is told to the AI, and its text goes on without it
+  return (
+    !answers.some((m) => m.kind !== 'image' || m.status !== 'failed') ||
+    answers.some(
+      (m) => (m.status === 'failed' && m.kind !== 'image') || (sentOnly && m.status === 'pending'),
+    )
+  );
+}
+
+/**
+ * How a run of a flow with "Continuous service" closes the service (134-continuous-bot criteria 2 to
+ * 4, AD-153), or null when it does not: `paused` for silence and the limit, `ai` when an AI chat took
+ * part. An "End" that resolves counts only after an exchange, so a notice keeps the re-entry window.
+ */
+async function closingOf(
+  tx: Tx,
+  c: Conversation,
+  run: Run,
+  reason: BotEndReason,
+  state: RunState,
+  o: { resolve?: boolean; cut?: boolean },
+): Promise<{ paused: boolean; ai: boolean } | null> {
+  const paused = reason === 'idle' || reason === 'limit';
+  if (!paused && !(reason === 'end' && o.resolve)) return null;
+  if (c.groupId || run.trigger === 'webhook' || !run.agentId || o.cut) return null;
+  const [agent] = await tx.select().from(botAgents).where(eq(botAgents.id, run.agentId));
+  if (!agent?.continuous) return null;
+  if (reason === 'idle' && chosenDepartmentOf(run.state) !== undefined) return null;
+  // the flow spoke and the AI or the call that comes next never did
+  if (reason === 'idle' && (state.aiQueued === run.turn || state.httpQueued === run.turn)) {
+    return null;
+  }
+  if (reason === 'limit') {
+    // a script stopped at its question would only start again: a person goes on from there
+    const current = await flowOfRun(tx, run, agent);
+    if (!current || !aiStepOf(current.flow, state)) return null;
+  }
+  if (paused && (await waitsForUs(tx, c, run, reason === 'idle'))) return null;
+  const [used] = await tx
+    .select({ id: aiUsage.id })
+    .from(aiUsage)
+    .where(and(eq(aiUsage.botRunId, run.id), countedCalls()))
+    .limit(1);
+  if (!paused && !used && state.answers.length === 0) return null;
+  return { paused, ai: !!used };
+}
+
+/**
  * Ends a run (criteria 9-12, 23, 29, 41; PO condition 2): the summary note and a
  * `bot_end` event on every exit but `end` with resolver. With `human` the caller sets the owner;
  * otherwise the conversation goes to "Waiting" with the bot held, or is resolved.
@@ -418,14 +511,24 @@ export async function endRun(
   c: Conversation,
   run: Run,
   reason: BotEndReason,
-  options: { resolve?: boolean; state?: RunState; keepPlanned?: boolean } = {},
+  options: {
+    resolve?: boolean;
+    state?: RunState;
+    keepPlanned?: boolean;
+    /** The limit cut something the customer should have read, or was to get: a person answers (AD-153). */
+    cut?: boolean;
+    /** Gets the job of the summary. */
+    out?: BotOutcome;
+  } = {},
 ): Promise<boolean> {
   // an ended run owes no pending actions (56-bot-reevaluate criterion 3)
-  const state = withoutPending(
+  let state = withoutPending(
     options.state ??
       (NO_DEPARTMENT_REASONS.has(reason) ? (run.state as RunState) : await stateNow(tx, run)),
     true,
   );
+  const closing = await closingOf(tx, c, run, reason, state, options);
+  if (closing) state = { ...state, closed: true };
   const now = new Date();
   // only a run still active ends (33-bot-fixes-reports criterion 7): a caller holding a stale row
   // writes no second summary, `bot_end` or conversation change
@@ -445,9 +548,10 @@ export async function endRun(
     : run.trigger === 'webhook'
       ? // a notification nobody has to follow up (51-http-integrations criterion 32)
         (reason === 'end' || reason === 'idle') && !(await unanswered(tx, c, run, state))
-      : reason === 'end' && options.resolve === true;
+      : closing !== null || (reason === 'end' && options.resolve === true);
   const hold = inGroup ? GROUP_HOLD_REASONS.has(reason) : true;
-  if (!resolve) {
+  // what a script collected still reaches the team when silence closes it
+  if (!resolve || (closing?.paused && state.answers.length > 0)) {
     await tx.insert(messages).values({
       workspaceId: c.workspaceId,
       conversationId: c.id,
@@ -476,7 +580,15 @@ export async function endRun(
         : {}),
     ...(entry === 'limit' ? { departmentBotLimit: true } : {}),
     ...(resolve ? { resolvedAt: now.toISOString(), botRunId: run.id } : {}),
+    ...(closing?.paused ? { paused: true } : {}),
   });
+  if (closing?.ai && options.out) {
+    options.out.schedule.summary = {
+      workspaceId: c.workspaceId,
+      conversationId: c.id,
+      runId: run.id,
+    };
+  }
   if (reason === 'human') return true;
   await tx
     .update(conversations)
@@ -963,6 +1075,8 @@ export interface TurnInput {
   deferred?: { crm: DeferredCrm[]; mcp: DeferredMcp[]; call: CrmCall };
   /** Photos that go before the texts and do not count toward the message limit (AD-150). */
   photos?: readonly TurnPhoto[];
+  /** The AI chat gave its last allowed answer: the run ends for the limit (134-continuous-bot 3). */
+  last?: boolean;
 }
 
 /** A run that ends before the AI fills its deal step creates the deal without it (57 criterion 7). */
@@ -994,11 +1108,28 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
   const speaks = texts.length > 0;
   let reason: BotEndReason | undefined = input.forced ?? result.end?.reason;
   const capped = capTurn(run.messagesSent, texts, maxMessages, reason);
+  const whole = texts.length;
   texts = capped.texts;
-  if (capped.limit) {
+  if (capped.limit || (input.last && !reason)) {
     reason = 'limit';
     result = withOwedDeal(result);
   }
+  let going = input.photos ?? [];
+  if (goesOn(input.agent, run) && !group && !input.forced) {
+    // two robots never talk forever: past the day's messages a person acts (criterion 5)
+    const left = await dailyLeft(tx, c, input.agent, new Date());
+    const over = texts.length > left;
+    texts = texts.slice(0, left);
+    going = going.slice(0, left - texts.length);
+    const spent = texts.length + going.length >= left && (!reason || reason === 'limit');
+    // a flow that already calls a person, or fails, keeps its reason
+    if (spent || (over && reason === 'end')) {
+      reason = 'daily_limit';
+      result = withOwedDeal(result);
+    }
+  }
+  // the AI or the call that was to come next was owed to the customer
+  const cut = texts.length < whole || result.awaitAi === true || result.awaitHttp === true;
   if (group && texts.length > 0) {
     // the group may not get more than its hourly bot messages (25-group-bots criterion 15)
     const left = await messagesLeft(tx, c, new Date());
@@ -1008,7 +1139,7 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
     }
   }
   // a photo never goes without the answer it came with, when a limit cut that answer
-  const photos = speaks && texts.length === 0 ? [] : (input.photos ?? []);
+  const photos = speaks && texts.length === 0 ? [] : going;
   // a customer who asked for a person gets the handoff text before anything still planned
   // (43-bot-typing criterion 6c)
   if (input.forced === 'customer_asked') {
@@ -1064,6 +1195,7 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
     return planTurn(tx, input, result, out, {
       turnId,
       reason,
+      cut,
       sent: run.messagesSent + counted,
       counted,
       idleMs: (group ? GROUP_IDLE_MS : BOT_IDLE_MS) + planned,
@@ -1088,6 +1220,8 @@ export async function applyTurn(tx: Tx, input: TurnInput): Promise<BotOutcome> {
       state: withoutPending(result.state, true),
       // a handoff the customer asked for keeps its own planned text (56 criterion 4)
       keepPlanned: input.forced === 'customer_asked',
+      cut,
+      out,
     });
     return out;
   }
@@ -1197,6 +1331,7 @@ async function planTurn(
   o: {
     turnId: string;
     reason: BotEndReason | undefined;
+    cut: boolean;
     sent: number;
     counted: number;
     idleMs: number;
@@ -1216,7 +1351,13 @@ async function planTurn(
     aiStep: input.origin === 'ai',
     next,
     ...(o.reason
-      ? { end: { reason: o.reason, resolve: o.reason === 'end' && result.end?.resolve === true } }
+      ? {
+          end: {
+            reason: o.reason,
+            resolve: o.reason === 'end' && result.end?.resolve === true,
+            ...(o.cut ? { cut: true } : {}),
+          },
+        }
       : {}),
     effects: input.group ? [] : result.effects,
     events: input.events ?? [],
@@ -1426,12 +1567,14 @@ export async function resumeRun(
       ),
     )
     .orderBy(messages.createdAt, messages.id);
-  if (!active && pending.length === 0) return null;
+  // a run that closed its service may still owe the summary; the job id dedupes it
+  const owed = active ? await owedSchedule(tx, c, run) : await owedSummary(tx, ref);
+  if (!active && pending.length === 0 && !owed.summary) return null;
   return {
     ...none(),
     sends: pending.length ? await owedTexts(tx, c, pending, await recipientIn(tx, c)) : [],
     changed: changedOf(c),
-    schedule: active ? await owedSchedule(tx, c, run) : {},
+    schedule: owed,
   };
 }
 
@@ -1477,6 +1620,7 @@ export async function startRun(
       departmentId: department?.id ?? null,
       state: {
         ...emptyState(),
+        ...(agent.continuous && !group && !webhook ? await actionsBefore(tx, c, now) : {}),
         ...(webhook
           ? {
               vars: { ...webhook.vars },
@@ -1542,6 +1686,36 @@ export async function startRun(
   });
 }
 
+/** "Continuous service" is on and reaches this run; groups never get here with it (criterion 1). */
+export const goesOn = <A extends Pick<Agent, 'continuous'>>(
+  agent: A | null | undefined,
+  run: Pick<Run, 'trigger' | 'participant'>,
+): agent is A =>
+  agent?.continuous === true && run.trigger !== 'webhook' && run.participant === null;
+
+/** Bot messages a continuous flow may still send in 24 h, since a person last let the bot in. */
+async function dailyLeft(tx: Tx, c: Conversation, agent: Agent, now: Date): Promise<number> {
+  const day = new Date(now.getTime() - 24 * 3600_000);
+  const since = c.botSince && c.botSince > day ? c.botSince : day;
+  return Math.max(0, agent.dailyMessages - (await botMessagesSince(tx, c.id, since)));
+}
+
+/**
+ * What the AI already did in a service that the limit closed a moment ago: its messages are still
+ * this talk, so its actions are not done again (134-continuous-bot criterion 8).
+ */
+async function actionsBefore(tx: Tx, c: Conversation, now: Date): Promise<Partial<RunState>> {
+  const [last] = await tx
+    .select({ state: botRuns.state, reason: botRuns.endReason, endedAt: botRuns.endedAt })
+    .from(botRuns)
+    .where(and(eq(botRuns.conversationId, c.id), isNotNull(botRuns.endedAt)))
+    .orderBy(desc(botRuns.endedAt))
+    .limit(1);
+  const state = last?.state as RunState | undefined;
+  if (!last?.endedAt || last.reason !== 'limit' || !state?.closed || !state.aiActions) return {};
+  return now.getTime() - last.endedAt.getTime() < BOT_IDLE_MS ? { aiActions: state.aiActions } : {};
+}
+
 /**
  * The re-entry window (criterion 40): no run ended within the agent's `reentry_hours` (default
  * 12, AD-050), at most 3 runs per 24 h, and no attendant or phone message
@@ -1549,6 +1723,11 @@ export async function startRun(
  * criterion 3): an attendant's "Yes" at resolve or a switch-on opens the window.
  */
 async function windowOpen(tx: Tx, c: Conversation, agent: Agent, at: Date): Promise<boolean> {
+  // a service the bot closed by itself keeps it out of nothing (134-continuous-bot criteria 4, 5)
+  if (agent.continuous && (await dailyLeft(tx, c, agent, at)) <= 0) return false;
+  const counts = agent.continuous
+    ? sql`${botRuns.state}->>'closed' is distinct from 'true'`
+    : undefined;
   const since = (ms: number, botSince: Date | null) => {
     const from = new Date(at.getTime() - ms);
     return botSince && botSince > from ? botSince : from;
@@ -1563,6 +1742,7 @@ async function windowOpen(tx: Tx, c: Conversation, agent: Agent, at: Date): Prom
       and(
         eq(botRuns.conversationId, c.id),
         gt(botRuns.endedAt, since(agent.reentryHours * 3600_000, c.botSince)),
+        counts,
       ),
     )
     .limit(1);
@@ -1575,6 +1755,7 @@ async function windowOpen(tx: Tx, c: Conversation, agent: Agent, at: Date): Prom
       and(
         eq(botRuns.conversationId, c.id),
         gt(botRuns.startedAt, since(24 * 3600_000, c.botSince)),
+        counts,
       ),
     );
   if (n >= BOT_RUNS_PER_DAY) return false;
@@ -2342,6 +2523,22 @@ export async function botOnEnter(
   });
 }
 
+/** The summary a closed run still owes: with an AI turn and none stored; the job id dedupes it. */
+export async function owedSummary(
+  tx: Tx,
+  ref: InboxTenant & { conversationId: string; runId: string },
+): Promise<BotSchedule> {
+  const [run] = await tx
+    .select({ state: botRuns.state })
+    .from(botRuns)
+    .innerJoin(aiUsage, and(eq(aiUsage.botRunId, botRuns.id), countedCalls()))
+    .where(and(eq(botRuns.id, ref.runId), eq(botRuns.conversationId, ref.conversationId)))
+    .limit(1);
+  if (!(run?.state as RunState | undefined)?.closed) return {};
+  const { workspaceId, conversationId, runId } = ref;
+  return { summary: { workspaceId, conversationId, runId } };
+}
+
 export interface IdleRef extends InboxTenant {
   conversationId: string;
   runId: string;
@@ -2354,9 +2551,10 @@ export async function botOnIdle(appDb: Db, ref: IdleRef): Promise<BotOutcome> {
     const c = await lockConversation(tx, ref.conversationId);
     if (!c) return none();
     const run = await activeRun(tx, c.id);
-    if (!run || run.id !== ref.runId || run.turn !== ref.turn || c.ownerType !== 'bot') {
-      return none();
-    }
+    // an earlier try closed the service and died before asking for its summary
+    if (run?.id !== ref.runId) return { ...none(), schedule: await owedSummary(tx, ref) };
+    if (run.turn !== ref.turn || c.ownerType !== 'bot') return none();
+    const out = none();
     // a goodbye that never left had already chosen the department (74-flow-queue-step criterion 7)
     const chosen = chosenDepartmentOf(run.state);
     const { departmentId: _q, ...state } = run.state as RunState;
@@ -2365,9 +2563,11 @@ export async function botOnIdle(appDb: Db, ref: IdleRef): Promise<BotOutcome> {
       c,
       run,
       'idle',
-      chosen === undefined ? {} : { state: chosen ? { ...state, departmentId: chosen } : state },
+      chosen === undefined
+        ? { out }
+        : { out, state: chosen ? { ...state, departmentId: chosen } : state },
     );
-    return { ...none(), changed: changedOf(c) };
+    return { ...out, changed: changedOf(c) };
   });
 }
 

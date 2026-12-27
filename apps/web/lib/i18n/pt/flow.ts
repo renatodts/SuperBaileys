@@ -205,6 +205,11 @@ export const flow: Record<keyof typeof en, string> = {
   minutesWithoutAReply: 'Tempo sem resposta',
   botMessageLimitPerService: 'Máximo de mensagens do bot por atendimento',
   answerAgainAfter: 'Voltar a atender o mesmo cliente depois de',
+  whenTheCustomerReturns: 'Quando o cliente volta',
+  continuousService: 'Atendimento contínuo',
+  closesAndPicksUpWhenTheyReturn:
+    'O bot encerra o atendimento e retoma a conversa quando o cliente volta.',
+  dailyMessageLimitPerCustomer: 'Máximo de mensagens do bot por dia com o mesmo cliente',
   answersAfterAPauseAndShows:
     'Espera um pouco e mostra “digitando…” antes de cada mensagem. Enquanto isso, o celular pode não mostrar notificações.',
   waitAtLeast: 'Esperar no mínimo',
@@ -313,4 +318,5 @@ export const flow: Record<keyof typeof en, string> = {
   handingOver: 'Passar para um atendente',
   paceOfTheAnswers: 'Ritmo das respostas',
   thenWaitsForAnAttendant: 'Depois disso, a conversa espera por um atendente.',
+  thenTheServiceIsClosed: 'Depois disso, o atendimento é encerrado.',
 };

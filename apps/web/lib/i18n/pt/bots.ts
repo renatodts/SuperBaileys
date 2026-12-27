@@ -21,6 +21,7 @@ export const bots: Record<keyof typeof en, string> = {
   transferredToAnAttendant: 'transferiu para atendente',
   customerAskedForAnAttendant: 'cliente pediu atendente',
   messageLimit: 'limite de mensagens',
+  messageLimitOfTheDay: 'limite de mensagens do dia',
   attendantTookOver: 'atendente assumiu',
   flowChanged: 'fluxo alterado',
   agentTurnedOff: 'fluxo desligado',
@@ -89,6 +90,7 @@ export const bots: Record<keyof typeof en, string> = {
   alwaysTurnTheBotOff: 'Sempre desligar o bot',
   theFlowHasProblemsSeeThe: 'O fluxo tem problemas: veja os passos marcados.',
   enter1To168HoursAs: 'Informe de 1 a 168 horas, em número inteiro.',
+  enter1To500MessagesADay: 'Informe de 1 a 500 mensagens por dia, em número inteiro.',
   enterAWaitOf1To:
     'Informe a espera de 1 a 120 segundos, em número inteiro, com o início menor ou igual ao fim.',
   theWorkspaceAlreadyHas20Agents: 'O workspace já tem 20 fluxos.',

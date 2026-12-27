@@ -12,6 +12,7 @@ expires what timed out. Rules stay in `@superbaileys/db`; this app wires queues 
   (incl. `bot.say` of planned bot messages, AD-059, and `bot.enter`, a department's bot starting, AD-095), `wa-media-expiry`
 - `src/bot-ai.ts` - consumer of `bot-ai`: calls a model for AI turns; also `bot.mcp`, the deferred
   MCP writes of a committed planned turn (AD-072), and the fill of a deal step's AI fields (AD-073)
+- `src/bot-summary.ts` - `bot.summary` of the same queue: the summary of a service a bot closed by itself (AD-153)
 - `src/bot-mcp.ts` - MCP tools of an AI turn: one session per server, write ledger, global daily limit (AD-052)
 - `src/inbox-distribute.ts` - scheduled `inbox-distribute` sweep: asks the bots of departments to start (AD-095), then round-robin of the departments (AD-076)
 - `src/store-send.ts` - scheduled `store-send` sweep: won deals, what became of the messages the store asked for, then who bought, to the workspaces' stores, with leases and waits (AD-089, AD-092); `src/store-check.ts` - `store-check` sweep: the orders a store did not tell, its team every hour (AD-143), and the 30 days of the events (AD-093); `test/serve-store-send.ts` runs these two alone for the browser tests

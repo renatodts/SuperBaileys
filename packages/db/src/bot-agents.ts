@@ -94,6 +94,8 @@ export const KEYWORDS_MAX = 20;
 /** Bounds of `bot_agents.reentry_hours` (33-bot-fixes-reports door 1): a floor keeps the anti-loop. */
 export const REENTRY_HOURS_MIN = 1;
 export const REENTRY_HOURS_MAX = 168;
+/** Bounds of `bot_agents.daily_messages` (134-continuous-bot door 1, AD-153). */
+export const DAILY_MESSAGES_MAX = 500;
 
 export type EntryMode = 'always' | 'off_hours' | 'after_minutes';
 
@@ -121,6 +123,8 @@ export interface AgentDetail extends AgentItem {
   maxMessages: number;
   /** "Answer again after" (33-bot-fixes-reports criterion 12, AD-050). */
   reentryHours: number;
+  /** "Continuous service" and its messages a day with one customer (134-continuous-bot, AD-153). */
+  continuous: { on: boolean; dailyMessages: number };
   /** "Simulate an attendant" (43-bot-typing criterion 2). */
   simulate: { on: boolean; minSeconds: number; maxSeconds: number };
   handoffKeywords: string[];
@@ -286,6 +290,7 @@ export async function getAgent(tx: Tx, actor: Actor, id: string): Promise<AgentD
     flow: a.flow as Flow,
     maxMessages: a.maxMessages,
     reentryHours: a.reentryHours,
+    continuous: { on: a.continuous, dailyMessages: a.dailyMessages },
     simulate: { on: a.simulateTyping, minSeconds: a.replyDelayMinS, maxSeconds: a.replyDelayMaxS },
     handoffKeywords: a.handoffKeywords,
     layout: (a.layout as FlowLayout | null) ?? null,
@@ -311,6 +316,7 @@ export interface AgentPatch {
   };
   maxMessages?: number;
   reentryHours?: number;
+  continuous?: { on: boolean; dailyMessages: number };
   simulate?: { on: boolean; minSeconds: number; maxSeconds: number };
   handoffKeywords?: string[];
   active?: boolean;
@@ -569,6 +575,15 @@ export async function updateAgent(
     }
     set.reentryHours = h;
     changed.push('reentryHours');
+  }
+  if (patch.continuous !== undefined) {
+    const { on, dailyMessages: n } = patch.continuous;
+    if (typeof on !== 'boolean' || !Number.isInteger(n) || n < 1 || n > DAILY_MESSAGES_MAX) {
+      throw new InboxError(422, 'invalid_daily_messages');
+    }
+    set.continuous = on;
+    set.dailyMessages = n;
+    changed.push('continuous');
   }
   if (patch.simulate !== undefined) {
     const sim = patch.simulate;

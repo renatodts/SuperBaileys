@@ -65,6 +65,7 @@ import { type StoreClientOptions, storeLook } from '@superbaileys/store';
 import { DelayedError, type Job, UnrecoverableError, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { createMcpTurn, type McpTurn, type McpTurnOptions } from './bot-mcp.js';
+import { processBotSummary } from './bot-summary.js';
 import { PHOTOS_TIMEOUT_MS, type PhotoReader } from './images.js';
 import { type ProductPhotoOptions, turnPhotos } from './product-photo.js';
 import { type BotDeliveryOptions, conversationEvent, deliverBot, wasRetried } from './wa.js';
@@ -182,7 +183,7 @@ export function createBotAiClient(privateHostsEnv: string, timeoutMs: number): A
   });
 }
 
-const slotsKey = (workspaceId: string) => `bot-ai:slots:${workspaceId}`;
+export const slotsKey = (workspaceId: string) => `bot-ai:slots:${workspaceId}`;
 // above the worst turn: 60 s of calls plus a last model call (capped at AI_BOT_TIMEOUT_MS, 30 s,
 // whatever AI_TIMEOUT_MS says) and its tools (18 review 4, 21 review 1), then the check of the answer
 const AI_SLOT_LIFETIME_MS = 240_000 + CHECK_MAX_MS;
@@ -525,6 +526,12 @@ export function startBotAiWorker(db: Db, options: BotAiOptions & { concurrency?:
     async (job: Job, token?: string) => {
       if ((job.data as { type?: string } | null)?.type === 'bot.mcp') {
         return processBotMcp(db, job.data, options);
+      }
+      if ((job.data as { type?: string } | null)?.type === 'bot.summary') {
+        const done = await processBotSummary(db, job.data, options);
+        if (done.status !== 'busy') return done;
+        await job.moveToDelayed(Date.now() + AI_BUSY_RETRY_MS, token);
+        throw new DelayedError();
       }
       const r = await processBotAi(db, job.data, {
         ...options,

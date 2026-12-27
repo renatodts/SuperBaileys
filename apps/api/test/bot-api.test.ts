@@ -517,6 +517,12 @@ describe('33-bot-fixes-reports through the api', () => {
     expect(bad.json()).toMatchObject({ error: 'invalid_reentry' });
     expect((await bruno.patch(`/bot-agents/${agentId}`, { reentryHours: 6 })).statusCode).toBe(200);
     expect((await bruno.get(`/bot-agents/${agentId}`)).json().reentryHours).toBe(6);
+    const daily = { on: true, dailyMessages: 501 };
+    const over = await bruno.patch(`/bot-agents/${agentId}`, { continuous: daily });
+    expect([over.statusCode, over.json().error]).toEqual([422, 'invalid_daily_messages']);
+    const continuous = { on: true, dailyMessages: 40 };
+    expect((await bruno.patch(`/bot-agents/${agentId}`, { continuous })).statusCode).toBe(200);
+    expect((await bruno.get(`/bot-agents/${agentId}`)).json().continuous).toEqual(continuous);
   });
 
   it('reports to admins only, per workspace, and refuses bad periods (criteria 14-17)', async () => {
