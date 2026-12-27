@@ -154,7 +154,7 @@ S1 (1 to 5), S2 (6 to 12), S3 (13 to 17), S4 (18, 19), which waits for 131's scr
 
 - Words are weighted by rarity, so a code or a rare name found by words is not lost among passages near in meaning. Same corpus, 56 questions, right passage among the first 5 / 8: words alone 31 / 32, joined 54 / 55.
 - Speed with 13,000 passages in one workspace: words 128 ms, both 240 ms (median), 272 ms at most; the event loop waits 12 ms at most. Read a page at a time after the review, the vectors alone take 93 ms (1,024 numbers) or 235 ms (3,072).
-- `bge-m3` itself is not measured yet: it needs a real connection. In dev, before a version tag: at least 50 of the 56 questions in the first 8, else Renato decides.
+- `bge-m3`, measured on 2026-12-26 with the vectors that Cloudflare made in dev for the same corpus and 56 questions. Right passage among the first 1 / 5 / 8 / 10: words alone 20 / 32 / 32 / 32, meaning alone 43 / 54 / 55 / 56, joined 43 / 54 / 55 / 56. The bar was 50 in the first 8.
 
 ## After delivery
 
