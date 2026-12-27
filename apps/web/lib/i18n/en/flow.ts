@@ -203,7 +203,7 @@ export const flow = {
   minutesWithoutAReply: 'Time without a reply',
   botMessageLimitPerService: 'Bot message limit per service',
   answerAgainAfter: 'Answer the same customer again after',
-  continuity: 'Continuity',
+  whenTheCustomerReturns: 'When the customer returns',
   continuousService: 'Continuous service',
   closesAndPicksUpWhenTheyReturn:
     'The bot closes the service and picks the conversation up when the customer returns.',

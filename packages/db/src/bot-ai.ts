@@ -66,6 +66,7 @@ import {
   event,
   flowOfRun,
   type GroupWho,
+  goesOn,
   groupAgentServes,
   groupRunContext,
   isOneToOne,
@@ -474,7 +475,8 @@ export async function prepareAiTurn(
       .from(aiUsage)
       .where(and(eq(aiUsage.botRunId, run.id), countedCalls()));
     if (Number(n) >= AI_CALLS_PER_RUN) {
-      await endRun(tx, c, run, 'limit');
+      // the customer waits for this answer
+      await endRun(tx, c, run, 'limit', { cut: true });
       return done({ ...none(), changed: changedOf(c) });
     }
     // a group's runs share 100 model calls a day (25-group-bots criterion 24)
@@ -490,7 +492,7 @@ export async function prepareAiTurn(
       );
     }
     const rows = group ? await groupContextRows(tx, c, run) : await contextRows(tx, c.id);
-    const earlier = await earlierOf(tx, c.id, run, rows);
+    const earlier = await earlierOf(tx, c.id, run, rows, goesOn(agent, run));
     const photos =
       link.readsImages && link.photoTokensLeft > 0
         ? await photosOf(
@@ -503,7 +505,7 @@ export async function prepareAiTurn(
         : new Map<string, string>();
     if (!photos) return { kind: 'wait' };
     const context = await contextFrom(tx, c.workspaceId, rows, { photos, earlier });
-    const summary = agent.continuous && !group ? await lastSummary(tx, c, run.startedAt) : null;
+    const summary = goesOn(agent, run) ? await lastSummary(tx, c, run.startedAt) : null;
     const t = await turnTools(tx, aiAgent, c.workspaceId, state, {
       group: !!group,
       contactAutofillOff: contact?.aiAutofillOff === true,
@@ -596,10 +598,11 @@ export async function contextOf(
   tx: Tx,
   conversationId: string,
   run: Pick<Run, 'startedAt'>,
+  continuous = false,
 ): Promise<ContextMessage[]> {
   const rows = await contextRows(tx, conversationId);
   if (!rows[0]) return [];
-  const earlier = await earlierOf(tx, conversationId, run, rows);
+  const earlier = await earlierOf(tx, conversationId, run, rows, continuous);
   return contextFrom(tx, rows[0].workspaceId, rows, { earlier });
 }
 
@@ -890,7 +893,7 @@ async function isLastAnswer(
   flow: Flow,
   turn: TurnResult,
 ): Promise<boolean> {
-  if (!agent.continuous || run.trigger === 'webhook') return false;
+  if (!goesOn(agent, run)) return false;
   const step = aiStepOf(flow, turn.state);
   if (!step) return false;
   if ((turn.state.ai?.turns ?? 0) >= maxTurnsOf(step)) {

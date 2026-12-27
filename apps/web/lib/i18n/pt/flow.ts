@@ -205,7 +205,7 @@ export const flow: Record<keyof typeof en, string> = {
   minutesWithoutAReply: 'Tempo sem resposta',
   botMessageLimitPerService: 'Máximo de mensagens do bot por atendimento',
   answerAgainAfter: 'Voltar a atender o mesmo cliente depois de',
-  continuity: 'Continuidade',
+  whenTheCustomerReturns: 'Quando o cliente volta',
   continuousService: 'Atendimento contínuo',
   closesAndPicksUpWhenTheyReturn:
     'O bot encerra o atendimento e retoma a conversa quando o cliente volta.',

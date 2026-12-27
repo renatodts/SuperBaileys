@@ -26,6 +26,7 @@ import {
   changedOf,
   endRun,
   flowOfRun,
+  goesOn,
   type lockConversation,
   none,
 } from './bot.js';
@@ -231,7 +232,7 @@ export async function prepareFill(
       aiAgent,
       conn: link.conn,
       vars: await hideSaleLinks(tx, c.workspaceId, state.vars),
-      context: await contextOf(tx, c.id, run),
+      context: await contextOf(tx, c.id, run, goesOn(p.who.agent, run)),
       contactId: c.contactId,
     }),
   };

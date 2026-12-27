@@ -77,18 +77,22 @@ async function bordersSince(tx: Tx, conversationId: string, since: Date): Promis
   });
 }
 
-/** Which of the rows were said before the service `run` is in; one that is absent belongs to it. */
+/**
+ * Which of the rows were said before the service `run` is in; one that is absent belongs to it. Only a
+ * run that `goesOn` ("Continuous service") takes up what stopped halfway; to any other it is closed.
+ */
 export async function earlierOf(
   tx: Tx,
   conversationId: string,
   run: Pick<typeof botRuns.$inferSelect, 'startedAt'>,
   rows: readonly Row[],
+  goesOn: boolean,
 ): Promise<Map<string, Earlier>> {
   const out = new Map<string, Earlier>();
   if (rows.length === 0) return out;
   const oldest = new Date(Math.min(...rows.map((m) => m.createdAt.getTime())));
   const borders = (await bordersSince(tx, conversationId, oldest)).filter(
-    (b) => !b.limit || run.startedAt.getTime() - b.at >= SAME_TALK_MS,
+    (b) => !goesOn || !b.limit || run.startedAt.getTime() - b.at >= SAME_TALK_MS,
   );
   // newest first: a message ends with the kind of the service it was in
   for (const closed of borders.filter((b) => b.closes).reverse()) {
@@ -97,7 +101,7 @@ export async function earlierOf(
         closed.runId !== undefined &&
         (m.payload as { botRunId?: string } | null)?.botRunId === closed.runId;
       if (arrivedAt(m) <= closed.at || itsGoodbye)
-        out.set(m.id, closed.paused ? 'paused' : 'closed');
+        out.set(m.id, goesOn && closed.paused ? 'paused' : 'closed');
     }
   }
   // switching on a bot that is already serving starts nothing

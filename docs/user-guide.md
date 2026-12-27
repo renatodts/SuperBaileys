@@ -621,15 +621,15 @@ is used are in the **Settings** tab, and deleting it is in **More options**.
   AI connection that the workspace may use (one with a model) and at most 30% of its monthly token limit for the workspace, checks
   included, so the bots keep the rest. Save your edits on the page before asking for changes.
 - **Continuous service** (in a flow's settings, off by default) is for bots that serve customers without always going to an
-  attendant. When the customer stops answering for 30 minutes, the flow's message limit is reached or the AI chat gives its last
+  attendant. When the customer stops answering for 30 minutes, the message limit is reached in an AI chat, or the AI chat gives its last
   answer, the bot closes the service instead of leaving it waiting, and answers at once when the customer returns, so the
   hours to answer again do not apply. The flow starts from its beginning. If an AI chat took part, the AI writes a short summary of
   what the customer wants, what was agreed and what is pending: the team sees it as an internal note, and the AI goes on from
   it in the next service. Each summary is one more call to the model.
-  A person is still called when the customer or the flow asks for one, when the AI fails or its tokens end, after invalid answers, or
+  A person is still called when the customer or the flow asks for one, when the AI fails or its tokens end, after invalid answers, when the limit stops a flow outside an AI chat, or
   when a message of the customer has no answer. **Daily bot message limit per customer** (100 by default, up to 500)
   keeps two robots from talking forever: past it the conversation waits for a person, and the bot stays silent there until a person
-  lets it back in or 24 hours pass. A flow that only gives a notice keeps the hours to answer again. Groups and
+  lets it back in. A flow that only gives a notice keeps the hours to answer again. Groups and
   webhooks are not affected.
 - **Simulate typing** (per flow, off by default) makes the bot answer after a pause:
   each reply waits a random time between the flow's **Minimum wait** and **Maximum wait** seconds (1 to 120),

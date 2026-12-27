@@ -1,0 +1,18 @@
+# Review: 134-continuous-bot
+
+A fresh code reviewer read the first commit against the plan, with probes; a fresh visual reviewer looked at the screenshots. One fix pass.
+
+| #   | Severity | Finding                                                                                                     | Fix                                                                                                                |
+| --- | -------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 1   | high     | The service closed while a second AI step, or the 60 model calls, still owed the customer the answer        | `cut` also when the AI or a call comes next; silence looks at `aiQueued` and `httpQueued`; test of the three paths |
+| 2   | medium   | The automatic greeting of the Business app discarded the summary                                            | `notAutomatic()`; test                                                                                             |
+| 3   | medium   | A flow with the switch off, and webhook runs, read the service as paused                                    | `goesOn` decides it for the borders and the summary; test                                                          |
+| 4   | medium   | Photos were not in the limit of a day                                                                       | they count, and leave room for the text; test                                                                      |
+| 5   | medium   | Silence closed a service whose answer left only in part                                                     | every part since the customer's last message is looked at; test                                                    |
+| 6   | medium   | The summary missed what the customer wrote before the bot stepped in                                        | it starts at the end of the service before; test                                                                   |
+| 7   | low      | The user guide said that 24 hours free the bot after the limit of a day                                     | corrected                                                                                                          |
+| 8   | low      | The hint of the limit is not true of a script                                                               | the hint stays general, as the product owner fixed it; the user guide says it                                      |
+| 9   | low      | The erasure test had no summary                                                                             | seeded                                                                                                             |
+| 10  | low      | Criteria with no test                                                                                       | those of findings 1 to 6 have one; the rest was read by the reviewer                                               |
+| V1  | medium   | With the switch on, the message limit sat under "Hand over to an attendant" with a hint that said otherwise | it moves beside the limit of a day                                                                                 |
+| V2  | low      | The title of the group said nothing                                                                         | "When the customer returns", which also holds the hours to answer again                                            |

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Flow } from '@superbaileys/bot-engine';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { botOnIdle, botOnInbound } from '../src/bot.js';
 import {
@@ -10,7 +10,13 @@ import {
   setNumberBot,
   updateAgent,
 } from '../src/bot-agents.js';
-import { type AiTurnRef, applyAiTurn, prepareAiTurn, recordBotUsage } from '../src/bot-ai.js';
+import {
+  AI_CALLS_PER_RUN,
+  type AiTurnRef,
+  applyAiTurn,
+  prepareAiTurn,
+  recordBotUsage,
+} from '../src/bot-ai.js';
 import { botReport } from '../src/bot-reports.js';
 import { botSayStep } from '../src/bot-say.js';
 import { prepareSummary, storeSummary } from '../src/bot-summary.js';
@@ -347,6 +353,29 @@ describe('the service closes and the bot comes back (S1)', () => {
     await answer(ref, 'Qual cor?');
     expect(await conv()).toMatchObject(waiting);
 
+    // half of an answer is not one, for silence
+    await configure();
+    phone = `55119${String(40_000_000 + ++seq)}`;
+    const half = await turnFor('quero o X2');
+    await answer(half, 'a '.repeat(2500));
+    const [part] = await asOwner((tx) =>
+      tx
+        .select()
+        .from(messages)
+        .where(and(eq(messages.conversationId, half.conversationId), eq(messages.status, 'sent')))
+        .orderBy(desc(messages.createdAt))
+        .limit(1),
+    );
+    await asOwner((tx) =>
+      tx
+        .update(messages)
+        .set({ status: 'failed', failureReason: 'send_failed' })
+        .where(eq(messages.id, part?.id as string)),
+    );
+    await idle(half);
+    expect(await conv()).toMatchObject(waiting);
+
+    await configure({ maxMessages: 1 });
     phone = `55119${String(40_000_000 + ++seq)}`;
     const out = await answer(await turnFor('quero o X2'), 'Qual cor?', false);
     expect((await conv()).status).toBe('resolved');
@@ -372,6 +401,40 @@ describe('the service closes and the bot comes back (S1)', () => {
     expect((await runs())[0]?.endedAt).toBeNull();
   });
 
+  it('words of the flow before an AI that never spoke are no answer (2)', async () => {
+    const two = {
+      ...flow({ routes: [{ name: 'boleto', when: 'pede', next: 'aviso' }] }),
+    } as Flow & { steps: Record<string, unknown> };
+    two.steps.aviso = { type: 'message', text: 'Certo, vou ver.', next: 'ia2' };
+    two.steps.ia2 = { ...(two.steps.ia as object), goal: 'Boleto' } as never;
+    const route = async (ref: AiTurnRef) => {
+      await used(ref.runId);
+      const choice = { kind: 'route' as const, name: 'boleto', text: '', vars: {}, summary: null };
+      await applyAiTurn(app.db, ref, { aiAgentName: 'Vendas', stepId: 'ia' }, { choice });
+      await asOwner((tx) =>
+        tx.update(messages).set({ status: 'sent' }).where(eq(messages.status, 'pending')),
+      );
+    };
+    await configure({ flow: two, maxMessages: 1 });
+    await route(await turnFor('quero o boleto'));
+    expect(await conv()).toMatchObject(waiting);
+
+    await configure({ flow: two });
+    phone = `55119${String(40_000_000 + ++seq)}`;
+    const silent = await turnFor('quero o boleto');
+    await route(silent);
+    expect((await conv()).status).toBe('open');
+    await idle(silent);
+    expect(await conv()).toMatchObject(waiting);
+
+    phone = `55119${String(40_000_000 + ++seq)}`;
+    const spent = await turnFor('quero o boleto');
+    await route(spent);
+    for (let i = 0; i < AI_CALLS_PER_RUN; i++) await used(spent.runId);
+    await prepareAiTurn(app.db, cipher, { ...spent, turn: spent.turn + 1 });
+    expect(await conv()).toMatchObject(waiting);
+  });
+
   it('a script stopped by the limit waits for a person (2)', async () => {
     await configure({ flow: { ...flow(), start: 'pergunta' }, maxMessages: 1 });
     await customer('oi');
@@ -390,6 +453,26 @@ describe('the service closes and the bot comes back (S1)', () => {
     expect((await customer('alô')).schedule.ai).toBeUndefined();
     await inX((tx) => resolveConversation(tx, ref.conversationId, actor, { bot: true }));
     expect((await customer('alô?')).schedule.ai).toBeDefined();
+  });
+
+  it('photos count in the messages of a day, and leave room for the answer (5)', async () => {
+    await configure({ continuous: { on: true, dailyMessages: 2 } });
+    const ref = await turnFor('tem foto?');
+    const photos = [1, 2, 3].map((i) => ({
+      clientMessageId: randomUUID(),
+      key: `media/${randomUUID()}`,
+      mimetype: 'image/jpeg',
+      size: 9,
+      caption: `Vela ${i}`,
+    }));
+    const out = await applyAiTurn(
+      app.db,
+      ref,
+      { aiAgentName: 'Vendas', stepId: 'ia' },
+      { choice: { kind: 'reply', text: 'Olha só!' }, photos },
+    );
+    expect(out.sends.map((s) => s.text)).toEqual(['Vela 1', 'Olha só!']);
+    expect((await runs())[0]?.endReason).toBe('daily_limit');
   });
 
   it('a notice with no exchange keeps the re-entry hours (4)', async () => {
@@ -453,8 +536,29 @@ describe('the service closes and the bot comes back (S1)', () => {
 });
 
 describe('the summary (S2)', () => {
+  it('a greeting of the Business app keeps it, and a flow with the switch off never sees it (8)', async () => {
+    await service();
+    const greeting = { ...inbound('Obrigado pelo contato!'), fromMe: true, automatic: true };
+    await ingestInbound(app.db, greeting as InboundMessage);
+    const ref = await turnFor('oi');
+    expect(JSON.stringify(await promptOf(ref))).toContain('Resumo do último atendimento:');
+    await configure({ continuous: { on: false, dailyMessages: 100 } });
+    const off = JSON.stringify(await promptOf(ref));
+    expect(off).toContain('Atendimentos já encerrados:');
+    expect(off).not.toMatch(/Resumo do último atendimento|parado no meio/);
+  });
+
   it('reads its own service and the summary before, and is stored once (6, 7)', async () => {
     const first = await service();
+    // written while the bot still waited to step in
+    const early = inbound('sou a Bia');
+    await ingestInbound(app.db, early);
+    await asOwner((tx) =>
+      tx
+        .update(messages)
+        .set({ botTurnAt: new Date() })
+        .where(eq(messages.waMessageId, early.waMessageId)),
+    );
     const ref = await turnFor('voltei, quero azul');
     await answer(ref, 'Azul anotado.');
     await idle(ref);
@@ -463,6 +567,7 @@ describe('the summary (S2)', () => {
     const asked = call?.messages.at(-1)?.content ?? '';
     expect(asked).toContain('Resumo anterior:\n- Quer o X2');
     expect(asked).toContain('Cliente: voltei, quero azul\nEmpresa: Azul anotado.');
+    expect(asked).toContain('Cliente: sou a Bia');
     expect(asked).not.toContain('Qual cor?');
 
     expect(await storeSummary(app.db, ref, '- Quer o X2 azul')).not.toBeNull();

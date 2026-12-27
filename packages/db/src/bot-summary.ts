@@ -7,8 +7,9 @@ import {
   SUMMARY_NOTE_TITLE,
   summaryMessages,
 } from '@superbaileys/bot-engine';
-import { and, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { aiIsOff } from './ai-off.js';
+import { notAutomatic } from './automatic.js';
 import { type Conversation, lockConversation } from './bot.js';
 import { agentConnection, agentTemperature, contextFrom } from './bot-ai.js';
 import { notStruck } from './bot-say.js';
@@ -75,7 +76,11 @@ export async function lastSummary(
         eq(messages.conversationId, c.id),
         gt(messages.createdAt, new Date(note.endedAt)),
         or(
-          and(eq(messages.direction, 'out'), inArray(messages.authorType, ['user', 'phone'])),
+          and(
+            eq(messages.direction, 'out'),
+            inArray(messages.authorType, ['user', 'phone']),
+            notAutomatic(),
+          ),
           and(eq(messages.kind, 'event'), sql`${messages.payload}->>'event' = 'resolve'`),
         ),
       ),
@@ -116,6 +121,33 @@ async function owing(tx: Tx, c: Conversation, ref: SummaryRef) {
   return done ? null : { ...run, endedAt: run.endedAt };
 }
 
+/**
+ * The end of the service before this run: what the customer wrote while the bot waited to step in, or
+ * before a department got them, is of this one.
+ */
+async function startOfService(tx: Tx, c: Conversation, startedAt: Date): Promise<Date> {
+  const [run] = await tx
+    .select({ at: botRuns.endedAt })
+    .from(botRuns)
+    .where(and(eq(botRuns.conversationId, c.id), lt(botRuns.endedAt, startedAt)))
+    .orderBy(desc(botRuns.endedAt))
+    .limit(1);
+  const [resolved] = await tx
+    .select({ at: messages.createdAt })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, c.id),
+        eq(messages.kind, 'event'),
+        sql`${messages.payload}->>'event' = 'resolve'`,
+        lt(messages.createdAt, startedAt),
+      ),
+    )
+    .orderBy(desc(messages.createdAt))
+    .limit(1);
+  return new Date(Math.max(run?.at?.getTime() ?? 0, resolved?.at.getTime() ?? 0));
+}
+
 /** What the call needs (criterion 6), or null when none is made. */
 export async function prepareSummary(
   appDb: Db,
@@ -140,7 +172,7 @@ export async function prepareSummary(
     if ('code' in link || link.checkTokensLeft <= 0) return null;
     // the time the bot looked at a customer's message: WhatsApp's is a whole second and may be old
     const at = sql`coalesce(${messages.botTurnAt}, ${messages.createdAt})`;
-    const from = new Date(run.startedAt.getTime() - 1000).toISOString();
+    const from = (await startOfService(tx, c, run.startedAt)).toISOString();
     const to = run.endedAt.toISOString();
     const rows = await tx
       .select()
@@ -153,7 +185,7 @@ export async function prepareSummary(
           or(
             sql`${messages.payload}->>'botRunId' = ${run.id}`,
             and(
-              sql`${at} >= ${from}::timestamptz`,
+              sql`${at} > ${from}::timestamptz`,
               sql`${at} <= ${to}::timestamptz`,
               // of the service before, whose end was a moment ago
               sql`${messages.payload}->>'botRunId' is null`,

@@ -330,6 +330,15 @@ async function everywhere() {
         kind: 'note',
         text: 'secretword note',
       },
+      {
+        ...base,
+        direction: 'internal',
+        conversationId: chatId,
+        authorType: 'bot',
+        kind: 'note',
+        text: 'Resumo do atendimento\nsecretword',
+        payload: { aiSummary: true, endedAt: new Date().toISOString() },
+      },
     ]);
     await tx
       .insert(contactWaIds)
@@ -454,7 +463,7 @@ describe('erasing a person', () => {
         salesOpen: 1,
         groupMessages: 1,
         orders: 1,
-        messages: 4,
+        messages: 5,
         files: 2,
       },
     });
