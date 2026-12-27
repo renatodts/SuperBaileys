@@ -21,6 +21,7 @@ editor's Test chat (api) run the same code, so a test here covers both.
 - `src/builder-checks.ts` - faults of a proposal found without a model: blocks nothing reaches, loops with no way out (AD-130)
 - `src/builder-review.ts` - texts and tools of the reader that checks a proposal and of the writers of a big request (AD-130)
 - `src/follow-up.ts` - which answers announce an action, the notices, the text that leaves the turn (AD-071)
+- `src/summary.ts` - the prompt of the summary of a closed service and what is kept of the answer (AD-153)
 - `src/reply-check.ts` - which answers are read again before they leave, what the reader is told, the notice of the correction and the texts when it fails (AD-137)
 - `src/tools.ts` - tool catalog, `resolveTools` (what an agent has on: forced or by the global default, AD-120), pure tools (date and time, calculator), executor
 - `src/products.ts` - the store's products for an agent: search, the text of `search_products`, the rules of `send_product_photo` (AD-150), the list for the check (AD-140); the only place that writes a product as text

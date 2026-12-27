@@ -35,6 +35,8 @@ export interface Draft {
   hours: Record<string, string[]>;
   maxMessages: string;
   reentryHours: string;
+  continuous: boolean;
+  dailyMessages: string;
   simulate: boolean;
   delayMin: string;
   delayMax: string;
@@ -99,19 +101,21 @@ export function FlowSettings({
                 </WithUnit>
               </label>
             )}
-            <label>
-              {tr('flow.answerAgainAfter')}
-              <WithUnit unit={tr('flow.unitHours')}>
-                <input
-                  type="number"
-                  min={1}
-                  max={168}
-                  step={1}
-                  value={draft.reentryHours}
-                  onChange={(e) => set({ reentryHours: e.target.value })}
-                />
-              </WithUnit>
-            </label>
+            {!draft.continuous && (
+              <label>
+                {tr('flow.answerAgainAfter')}
+                <WithUnit unit={tr('flow.unitHours')}>
+                  <input
+                    type="number"
+                    min={1}
+                    max={168}
+                    step={1}
+                    value={draft.reentryHours}
+                    onChange={(e) => set({ reentryHours: e.target.value })}
+                  />
+                </WithUnit>
+              </label>
+            )}
           </Fields>
           {draft.mode === 'off_hours' && (
             <fieldset className="hours" aria-describedby="hours-help">
@@ -144,6 +148,33 @@ export function FlowSettings({
             </fieldset>
           )}
         </FieldGroup>
+        <FieldGroup title={tr('flow.continuity')}>
+          <Switch
+            label={tr('flow.continuousService')}
+            description={tr('flow.closesAndPicksUpWhenTheyReturn')}
+            checked={draft.continuous}
+            onChange={(next) => set({ continuous: next })}
+          />
+          {draft.continuous && (
+            <Fields>
+              <label>
+                {tr('flow.dailyMessageLimitPerCustomer')}
+                <WithUnit unit={tr('flow.unitMessages')}>
+                  <input
+                    aria-describedby="daily-help"
+                    type="number"
+                    min={1}
+                    max={500}
+                    step={1}
+                    value={draft.dailyMessages}
+                    onChange={(e) => set({ dailyMessages: e.target.value })}
+                  />
+                </WithUnit>
+                <Hint id="daily-help">{tr('flow.thenWaitsForAnAttendant')}</Hint>
+              </label>
+            </Fields>
+          )}
+        </FieldGroup>
         <FieldGroup title={tr('flow.handingOver')}>
           <Fields>
             <div className="wide chips-field">
@@ -167,7 +198,11 @@ export function FlowSettings({
                   onChange={(e) => set({ maxMessages: e.target.value })}
                 />
               </WithUnit>
-              <Hint id="limit-help">{tr('flow.thenWaitsForAnAttendant')}</Hint>
+              <Hint id="limit-help">
+                {tr(
+                  draft.continuous ? 'flow.thenTheServiceIsClosed' : 'flow.thenWaitsForAnAttendant',
+                )}
+              </Hint>
             </label>
           </Fields>
         </FieldGroup>

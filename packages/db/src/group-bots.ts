@@ -189,6 +189,16 @@ export async function entryLimit(
 
 /** Bot messages the group may still get this hour (criterion 15). */
 export async function messagesLeft(tx: Tx, c: Conversation, now: Date): Promise<number> {
+  const sent = await botMessagesSince(tx, c.id, new Date(now.getTime() - HOUR));
+  return Math.max(0, GROUP_MESSAGES_PER_HOUR - sent);
+}
+
+/** Bot messages of a conversation after `since` that did not fail. */
+export async function botMessagesSince(
+  tx: Tx,
+  conversationId: string,
+  since: Date,
+): Promise<number> {
   const [{ n } = { n: 0 }] = await tx
     // the texts of one planned turn count once (43-bot-typing criterion 3a), each photo by itself
     .select({
@@ -197,14 +207,14 @@ export async function messagesLeft(tx: Tx, c: Conversation, now: Date): Promise<
     .from(messages)
     .where(
       and(
-        eq(messages.conversationId, c.id),
+        eq(messages.conversationId, conversationId),
         eq(messages.direction, 'out'),
         eq(messages.authorType, 'bot'),
         sql`${messages.status} is distinct from 'failed'`,
-        gt(messages.createdAt, new Date(now.getTime() - HOUR)),
+        gt(messages.createdAt, since),
       ),
     );
-  return Math.max(0, GROUP_MESSAGES_PER_HOUR - Number(n));
+  return Number(n);
 }
 
 /** Model calls of this group's runs in the last 24 h reached the cap (criterion 24). */

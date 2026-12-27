@@ -188,7 +188,7 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-131 - A store that is on sends sales and contacts unless an admin chose not to; that choice survives turning it off and on
 - AD-132 - The buttons of a deal come from what the store has now: a reopened deal goes back to its link or order; saving is the main way to create one; won goes to lost at once
 - AD-133 - A chat scrolls only its messages (`ChatScroll` of `@superbaileys/ui`): the box stays in place, new messages are followed, who scrolled up stays and gets "New messages"
-- AD-134 - The AI decides only by the current service: what was said before a resolve, or answered before a person let the bot back in, is a block of quotes, never a turn
+- AD-134 - The AI decides only by the current service: what was said before a resolve, or answered before a person let the bot back in, is a block of quotes, never a turn; a bot that closes its own service adds a summary to it
 - AD-136 - A flow going round says a message once for each customer message and then waits at the AI step; an AI that comes back with something new to do goes on
 - AD-140 - An AI agent knows a store's product by its public data and the stock as yes or no for one quantity a turn; the store rules the list price when an answer is checked
 - AD-144 - Settings: one subject is in one place (the default brand is picked in Brand and domain); on a workspace's domain Platform only shows the way to the main address, never opens
@@ -198,3 +198,4 @@ file for `| AD-NNN |` with your id and read that row only. Every decision below 
 - AD-149 - An online store sells in the platform's currency, any of the 12: compared on every read, held while the store is on; an order keeps its own; in another currency its sales start over
 - AD-151 - A workspace has its own AI connections, managed by its admins and used only there; `workspace_ai_connections` stays the one list of who may use what; they reach public addresses alone, whatever `AI_PRIVATE_HOSTS` says
 - AD-152 - Knowledge base by meaning, opt-in per workspace: embeddings from an AI connection, kept beside each passage and compared in Node (no pgvector), joined with the word search, which goes on alone when the provider fails
+- AD-153 - Continuous service, per flow: silence or the limit closes the service instead of calling a person, the bot answers whoever comes back, and the AI's summary goes at the head of the quoted history; a limit of messages a day stops two robots

@@ -4,6 +4,7 @@ import {
   type CheckedCall,
   correctionNotice,
   needsCheck,
+  READER_PAUSED_RULE,
   readCorrection,
   readerMessages,
   readReplyVerdict,
@@ -133,6 +134,28 @@ describe('the reader (criterion 2)', () => {
     }).at(-1)?.content as string;
     expect(text).toMatch(/# Histórico\n".*quero trocar/);
     expect(text).toContain('# Conversa\nCLIENTE: "oi"\n');
+  });
+
+  it('taking up a service that stopped halfway is no problem, its old prices prove nothing (134)', () => {
+    const step = { type: 'ai' as const, agentId: 'a', goal: 'Vender', routes: [], next: null };
+    const rules = (summary?: string) =>
+      readerMessages({
+        messages: aiMessages(
+          '',
+          step as never,
+          {},
+          [
+            { direction: 'in', kind: 'text', text: 'quero o X2', earlier: 'closed' },
+            { direction: 'in', kind: 'text', text: 'oi' },
+          ] as never,
+          summary ? { summary } : {},
+        ),
+        calls: [],
+        passages: null,
+        reply: 'Oi!',
+        route: null,
+      })[0]?.content as string;
+    expect(rules('- Quer o X2')).toBe(`${rules()}\n\n${READER_PAUSED_RULE}`);
   });
 
   it('a verdict nobody can use is none (3)', () => {

@@ -259,6 +259,43 @@ export async function enqueueBotAi(
 }
 
 /**
+ * The summary of a service a bot closed by itself (134-continuous-bot, AD-153), on `bot-ai`, whose
+ * consumer calls models. Ids only: the messages are read when it runs.
+ */
+export const botSummarySchema = ofWorkspace(
+  z
+    .object({
+      type: z.literal('bot.summary'),
+      workspaceId: uuid,
+      conversationId: uuid,
+      runId: uuid,
+      at: iso,
+    })
+    .strict(),
+);
+export type BotSummary = z.infer<typeof botSummarySchema>;
+
+export const botSummaryJobId = (job: Pick<BotSummary, 'runId'>) => `bot-summary-${job.runId}`;
+
+/** Adds the summary of one closed run; the job id dedupes a repeat. */
+export async function enqueueBotSummary(
+  connection: ConnectionOptions,
+  job: BotSummary,
+  options: { prefix?: string | undefined } = {},
+): Promise<void> {
+  const parsed = botSummarySchema.parse(job);
+  const queue = new Queue(BOT_AI_QUEUE, { connection, prefix: options.prefix });
+  try {
+    await queue.add(parsed.type, await forOldReaders(parsed), {
+      ...BOT_JOB_OPTIONS,
+      jobId: botSummaryJobId(parsed),
+    });
+  } finally {
+    await queue.close();
+  }
+}
+
+/**
  * Deferred MCP writes of a committed planned turn (56-bot-reevaluate criterion 12), on the
  * `bot-ai` queue whose consumer holds the MCP options. The run's write ledger keeps a retry from
  * repeating a call. `entry` is the offered tool as the turn saw it (ids and names, no secrets).

@@ -141,6 +141,8 @@ export interface AgentDetail extends AgentItem {
   flow: Flow;
   maxMessages: number;
   reentryHours: number;
+  /** "Continuous service" (134-continuous-bot criterion 1). */
+  continuous: { on: boolean; dailyMessages: number };
   /** "Simulate an attendant" (43-bot-typing criterion 15). */
   simulate: { on: boolean; minSeconds: number; maxSeconds: number };
   handoffKeywords: string[];
@@ -276,6 +278,7 @@ export const endReasons = (tr: Translate): Record<string, string> => ({
   handoff: tr('bots.transferredToAnAttendant'),
   customer_asked: tr('bots.customerAskedForAnAttendant'),
   limit: tr('bots.messageLimit'),
+  daily_limit: tr('bots.messageLimitOfTheDay'),
   human: tr('bots.attendantTookOver'),
   flow_changed: tr('bots.flowChanged'),
   agent_off: tr('bots.agentTurnedOff'),
@@ -687,6 +690,8 @@ export function botErrorText(tr: Translate, code: string | undefined): string {
       return tr('bots.theFlowHasProblemsSeeThe');
     case 'invalid_reentry':
       return tr('bots.enter1To168HoursAs');
+    case 'invalid_daily_messages':
+      return tr('bots.enter1To500MessagesADay');
     case 'invalid_reply_delay':
       return tr('bots.enterAWaitOf1To');
     case 'limit_reached':

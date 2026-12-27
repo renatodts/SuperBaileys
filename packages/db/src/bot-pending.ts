@@ -41,7 +41,7 @@ export interface PendingTurn {
   awaitAi?: boolean;
   /** The run's state after the turn. */
   next: RunState;
-  end?: { reason: BotEndReason; resolve: boolean };
+  end?: { reason: BotEndReason; resolve: boolean; cut?: true };
   effects: Effect[];
   events: BotEvent[];
   crm: DeferredCrm[];
@@ -196,7 +196,12 @@ export async function commitPending(
   }
   const kept = (mcpOwed ? { ...next, mcpOwed } : next) as RunState;
   if (p.end) {
-    await endRun(tx, c, fresh ?? run, p.end.reason, { resolve: p.end.resolve, state: kept });
+    await endRun(tx, c, fresh ?? run, p.end.reason, {
+      resolve: p.end.resolve,
+      state: kept,
+      cut: p.end.cut === true,
+      out,
+    });
     return out;
   }
   const owedAi = p.awaitAi || next.aiQueued === run.turn;

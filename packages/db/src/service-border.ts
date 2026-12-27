@@ -7,8 +7,11 @@ import { type botRuns, messages } from './schema.js';
 // history lines. Two borders: a resolve, by a person or by a flow, closes everything before it; a
 // person who lets the bot back in without resolving leaves behind only what was already answered.
 
-/** `closed`: of a resolved service; `open`: answered before a person let the bot back in. */
-export type Earlier = 'closed' | 'open';
+/**
+ * `closed`: of a resolved service; `paused`: of one the bot closed for silence or the limit, which may
+ * have stopped halfway (AD-153); `open`: answered before a person let the bot back in.
+ */
+export type Earlier = 'closed' | 'paused' | 'open';
 
 type Row = Pick<
   typeof messages.$inferSelect,
@@ -17,6 +20,8 @@ type Row = Pick<
 
 /** A border is looked for from a little before the oldest message: a goodbye is stored after its line. */
 const SLACK_MS = 60_000;
+/** A service the limit closed this shortly before the next one is still the same talk (AD-153). */
+export const SAME_TALK_MS = 30 * 60_000;
 
 /**
  * When a message got here. What the customer sends carries WhatsApp's whole second and may arrive
@@ -32,6 +37,8 @@ interface Border {
   at: number;
   /** The run whose goodbye belongs to the service it closed. */
   runId?: string;
+  paused: boolean;
+  limit: boolean;
 }
 
 async function bordersSince(tx: Tx, conversationId: string, since: Date): Promise<Border[]> {
@@ -53,8 +60,16 @@ async function bordersSince(tx: Tx, conversationId: string, since: Date): Promis
     )
     .orderBy(asc(messages.createdAt));
   return rows.map((r) => {
-    const p = r.payload as { event: string; resolvedAt?: string; botRunId?: string };
+    const p = r.payload as {
+      event: string;
+      reason?: string;
+      resolvedAt?: string;
+      botRunId?: string;
+      paused?: true;
+    };
     return {
+      paused: p.paused === true,
+      limit: p.paused === true && p.reason === 'limit',
       closes: p.event === 'resolve' || p.resolvedAt !== undefined,
       at: p.resolvedAt ? new Date(p.resolvedAt).getTime() : r.createdAt.getTime(),
       ...(p.botRunId ? { runId: p.botRunId } : {}),
@@ -72,14 +87,17 @@ export async function earlierOf(
   const out = new Map<string, Earlier>();
   if (rows.length === 0) return out;
   const oldest = new Date(Math.min(...rows.map((m) => m.createdAt.getTime())));
-  const borders = await bordersSince(tx, conversationId, oldest);
-  const closed = borders.filter((b) => b.closes).at(-1);
-  if (closed) {
+  const borders = (await bordersSince(tx, conversationId, oldest)).filter(
+    (b) => !b.limit || run.startedAt.getTime() - b.at >= SAME_TALK_MS,
+  );
+  // newest first: a message ends with the kind of the service it was in
+  for (const closed of borders.filter((b) => b.closes).reverse()) {
     for (const m of rows) {
       const itsGoodbye =
         closed.runId !== undefined &&
         (m.payload as { botRunId?: string } | null)?.botRunId === closed.runId;
-      if (arrivedAt(m) <= closed.at || itsGoodbye) out.set(m.id, 'closed');
+      if (arrivedAt(m) <= closed.at || itsGoodbye)
+        out.set(m.id, closed.paused ? 'paused' : 'closed');
     }
   }
   // switching on a bot that is already serving starts nothing

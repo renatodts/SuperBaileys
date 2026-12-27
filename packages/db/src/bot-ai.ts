@@ -15,6 +15,7 @@ import {
   crmMemoryOf,
   type DealStep,
   dealStepOf,
+  type Flow,
   linksIn,
   maskSecrets,
   maxTurnsOf,
@@ -22,6 +23,7 @@ import {
   type RunContext,
   type RunState,
   routeTools,
+  type TurnResult,
   toolLabel,
   URLS_KEPT,
 } from '@superbaileys/bot-engine';
@@ -80,6 +82,7 @@ import { type FillCall, fillAgent, fillRequest, prepareFill } from './bot-deal-a
 import { dealPrivacy } from './bot-deal-data.js';
 import type { DeferredMcp } from './bot-pending.js';
 import { notStruck } from './bot-say.js';
+import { lastSummary } from './bot-summary.js';
 import type { Db, Tx } from './client.js';
 import { getCurrency } from './currency.js';
 import { hideSaleLinks } from './deal-sales.js';
@@ -114,6 +117,8 @@ import type { AuthCipher } from './wa-crypto.js';
 
 /** Model calls per run, discarded answers included (criterion 20a, break H2). */
 export const AI_CALLS_PER_RUN = 60;
+/** The most one turn may use of them (`TURN_LIMITS.modelCalls` of the AI package). */
+const AI_CALLS_OF_A_TURN = 6;
 /** Past this share of the month's tokens photos stay out of the calls (76-ai-vision criterion 8). */
 export const PHOTO_BUDGET_SHARE = 0.9;
 /** How long after its arrival a photo still downloading holds the turn (76-ai-vision criterion 6). */
@@ -498,6 +503,7 @@ export async function prepareAiTurn(
         : new Map<string, string>();
     if (!photos) return { kind: 'wait' };
     const context = await contextFrom(tx, c.workspaceId, rows, { photos, earlier });
+    const summary = agent.continuous && !group ? await lastSummary(tx, c, run.startedAt) : null;
     const t = await turnTools(tx, aiAgent, c.workspaceId, state, {
       group: !!group,
       contactAutofillOff: contact?.aiAutofillOff === true,
@@ -521,7 +527,7 @@ export async function prepareAiTurn(
           step,
           await hideSaleLinks(tx, c.workspaceId, state.vars),
           context,
-          { ...t.extras, images: photos.size > 0 },
+          { ...t.extras, images: photos.size > 0, ...(summary ? { summary } : {}) },
         ),
         tools: [...routeTools(step), ...t.specs],
         offered: t.offered,
@@ -611,7 +617,7 @@ type ContextRow = Pick<
 >;
 
 /** The rows as the model reads them; `photos` are the storage keys of the ones it also sees. */
-async function contextFrom(
+export async function contextFrom(
   tx: Tx,
   workspaceId: string,
   rows: ContextRow[],
@@ -858,12 +864,43 @@ export async function applyAiTurn(
       ctx,
       flowName: current.name,
       ...(choice.kind === 'reply' ? { aiAgentName: call.aiAgentName } : {}),
+      ...(choice.kind === 'reply' &&
+      !group &&
+      (await isLastAnswer(tx, agent, run, current.flow, turn))
+        ? { last: true }
+        : {}),
       origin: 'ai',
       events,
       ...(result.photos?.length ? { photos: result.photos } : {}),
       ...(deferred && (deferred.crm.length > 0 || deferred.mcp.length > 0) ? { deferred } : {}),
     });
   });
+}
+
+/**
+ * With "Continuous service", whether this answer uses up the chat or the run's model calls: the
+ * service closes with it, so that the next message starts another instead of finding a bot that
+ * can no longer answer (134-continuous-bot criterion 3). A "No decision" that leads to anything but
+ * a person is the flow's to follow.
+ */
+async function isLastAnswer(
+  tx: Tx,
+  agent: typeof botAgents.$inferSelect,
+  run: Run,
+  flow: Flow,
+  turn: TurnResult,
+): Promise<boolean> {
+  if (!agent.continuous || run.trigger === 'webhook') return false;
+  const step = aiStepOf(flow, turn.state);
+  if (!step) return false;
+  if ((turn.state.ai?.turns ?? 0) >= maxTurnsOf(step)) {
+    return !step.noDecision || flow.steps[step.noDecision]?.type === 'handoff';
+  }
+  const [{ n } = { n: 0 }] = await tx
+    .select({ n: count() })
+    .from(aiUsage)
+    .where(and(eq(aiUsage.botRunId, run.id), countedCalls()));
+  return Number(n) > AI_CALLS_PER_RUN - AI_CALLS_OF_A_TURN;
 }
 
 /** One `bot_tools` history event with the labels of the tools a turn used (criterion 11). */

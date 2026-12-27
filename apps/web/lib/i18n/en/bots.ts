@@ -19,6 +19,7 @@ export const bots = {
   transferredToAnAttendant: 'transferred to an attendant',
   customerAskedForAnAttendant: 'customer asked for an attendant',
   messageLimit: 'message limit',
+  messageLimitOfTheDay: 'message limit of the day',
   attendantTookOver: 'attendant took over',
   flowChanged: 'flow changed',
   agentTurnedOff: 'flow turned off',
@@ -87,6 +88,7 @@ export const bots = {
   alwaysTurnTheBotOff: 'Always turn the bot off',
   theFlowHasProblemsSeeThe: 'The flow has problems: see the marked steps.',
   enter1To168HoursAs: 'Enter 1 to 168 hours, as a whole number.',
+  enter1To500MessagesADay: 'Enter 1 to 500 messages a day, as a whole number.',
   enterAWaitOf1To:
     'Enter a wait of 1 to 120 seconds, in whole numbers, with the minimum less than or equal to the maximum.',
   theWorkspaceAlreadyHas20Agents: 'The workspace already has 20 flows.',

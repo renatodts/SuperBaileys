@@ -20,6 +20,7 @@ const BUCKETS: Record<BotEndReason, ReportBucket> = {
   handoff: 'handedOff',
   customer_asked: 'handedOff',
   limit: 'failed',
+  daily_limit: 'failed',
   invalid_answer: 'failed',
   loop: 'failed',
   idle: 'failed',
@@ -32,8 +33,10 @@ const BUCKETS: Record<BotEndReason, ReportBucket> = {
   flow_changed: 'stopped',
 };
 
-export function reportBucket(reason: string | null): ReportBucket | 'active' {
+export function reportBucket(reason: string | null, closed = false): ReportBucket | 'active' {
   if (reason === null) return 'active';
+  // the bot closed the service by itself, as its flow asks (134-continuous-bot criterion 9)
+  if (closed) return 'finished';
   // a reason a later feature adds and this table misses still counts, as stopped
   return BUCKETS[reason as BotEndReason] ?? 'stopped';
 }
@@ -132,9 +135,9 @@ const emptyRow = (agentId: string | null, name: string, deleted: boolean): Repor
   reasons: {},
 });
 
-function add(row: ReportRow, reason: string | null, n: number) {
+function add(row: ReportRow, reason: string | null, n: number, closed: boolean) {
   row.runs += n;
-  const bucket = reportBucket(reason);
+  const bucket = reportBucket(reason, closed);
   row[bucket] += n;
   if (reason !== null) row.reasons[reason] = (row.reasons[reason] ?? 0) + n;
 }
@@ -169,11 +172,13 @@ export async function botReport(
     by === 'end'
       ? sql<string | null>`coalesce(${botRuns.state}->>'flowId', ${botRuns.agentId}::text)`
       : sql<string | null>`${botRuns.agentId}::text`;
+  const closed = sql<boolean>`(${botRuns.state}->>'closed' is not distinct from 'true')`;
   const rows = await tx
     .select({
       key,
       agentName: botRuns.agentName,
       reason: botRuns.endReason,
+      closed,
       n: sql<number>`count(*)::int`,
     })
     .from(botRuns)
@@ -184,7 +189,7 @@ export async function botReport(
         lt(botRuns.startedAt, end),
       ),
     )
-    .groupBy(key, botRuns.agentName, botRuns.endReason);
+    .groupBy(key, botRuns.agentName, botRuns.endReason, closed);
 
   const ids = [...new Set(rows.map((r) => r.key).filter((k): k is string => !!k))];
   const agents = ids.length
@@ -216,8 +221,8 @@ export async function botReport(
       row = groups.get(groupKey) ?? emptyRow(null, r.agentName, true);
     }
     groups.set(groupKey, row);
-    add(row, r.reason, r.n);
-    add(totals, r.reason, r.n);
+    add(row, r.reason, r.n, r.closed);
+    add(totals, r.reason, r.n, r.closed);
   }
   const list = [...groups.values()];
   for (const row of list) row.finishedPct = pct(row);

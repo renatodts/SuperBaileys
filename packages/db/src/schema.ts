@@ -1377,6 +1377,10 @@ export const botAgents = pgTable(
     maxMessages: integer('max_messages').notNull().default(20),
     /** Hours after a run's end before a new 1:1 run (33-bot-fixes-reports door 1, AD-050); 1..168. */
     reentryHours: integer('reentry_hours').notNull().default(12),
+    /** The service closes by itself and the bot answers whoever comes back (134-continuous-bot, AD-153). */
+    continuous: boolean('continuous').notNull().default(false),
+    /** With `continuous`: bot messages in 24 h in one conversation; 1..500 (CHECK in migration 0095). */
+    dailyMessages: integer('daily_messages').notNull().default(100),
     /** "Simulate an attendant" (43-bot-typing door 1, AD-059): plan each message with a wait and typing. */
     simulateTyping: boolean('simulate_typing').notNull().default(false),
     /** Wait before a reply, whole seconds 1..120 (CHECK in migration 0037). */

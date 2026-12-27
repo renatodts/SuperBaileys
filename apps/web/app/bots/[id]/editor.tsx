@@ -76,6 +76,8 @@ function draftOf(tr: Translate, a: AgentDetail): Draft {
     hours: Object.fromEntries(weekdays(tr).map((d) => [d.key, a.entry.hours[d.key] ?? []])),
     maxMessages: String(a.maxMessages),
     reentryHours: String(a.reentryHours),
+    continuous: a.continuous.on,
+    dailyMessages: String(a.continuous.dailyMessages),
     simulate: a.simulate.on,
     delayMin: String(a.simulate.minSeconds),
     delayMax: String(a.simulate.maxSeconds),
@@ -439,6 +441,10 @@ export function AgentEditor({ me, id }: { me: Me; id: string }) {
           },
           maxMessages: Number(draft.maxMessages),
           reentryHours: Number(draft.reentryHours),
+          // the field is hidden while the switch is off: it keeps the saved value
+          continuous: draft.continuous
+            ? { on: true, dailyMessages: Number(draft.dailyMessages) }
+            : { ...(agent as AgentDetail).continuous, on: false },
           // switched off, the hidden range fields keep the saved values (review note)
           simulate: draft.simulate
             ? {

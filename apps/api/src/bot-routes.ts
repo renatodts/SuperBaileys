@@ -41,6 +41,8 @@ const agentPatch = z
     maxMessages: z.number().int().optional(),
     // range and whole number are `updateAgent`'s: 422 invalid_reentry
     reentryHours: z.number().optional(),
+    // bounds and whole number are `updateAgent`'s: 422 invalid_daily_messages (134-continuous-bot)
+    continuous: z.object({ on: z.boolean(), dailyMessages: z.number() }).strict().optional(),
     // bounds and whole numbers are `updateAgent`'s: 422 invalid_reply_delay (43-bot-typing)
     simulate: z
       .object({ on: z.boolean(), minSeconds: z.number(), maxSeconds: z.number() })

@@ -1,6 +1,13 @@
 import { and, desc, eq, gt, inArray, lte, sql } from 'drizzle-orm';
 import { notAutomatic } from './automatic.js';
-import { type BotOutcome, type BotSend, none, owedSchedule, sendOfRow } from './bot.js';
+import {
+  type BotOutcome,
+  type BotSend,
+  none,
+  owedSchedule,
+  owedSummary,
+  sendOfRow,
+} from './bot.js';
 import { commitPending, dropPending, mcpOwedOf, pendingOf } from './bot-pending.js';
 import type { Db, Tx } from './client.js';
 import { type Changed, type InboxTenant, type ReadReceipts, takeBotReadReceipts } from './inbox.js';
@@ -451,6 +458,10 @@ async function owedAgain(
   if (mcp && mcp.turnId === plan.turnId) out.schedule.mcp = mcp;
   if (!run.endedAt && !pendingOf(run.state)) {
     out.schedule = { ...(await owedSchedule(tx, c, run)), ...out.schedule };
+  } else if (run.endedAt) {
+    const { workspaceId, id: conversationId } = c;
+    const ref = { workspaceId, conversationId, runId: run.id };
+    out.schedule = { ...(await owedSummary(tx, ref)), ...out.schedule };
   }
   return out;
 }

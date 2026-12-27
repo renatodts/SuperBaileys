@@ -78,6 +78,8 @@ export interface RunState {
   departmentId?: string;
   /** The "Transfer to department" block chose it, so the department's own bot may start (75-queue-bot). */
   departmentBot?: true;
+  /** This end closed the service, so the bot answers whoever comes back (134-continuous-bot). */
+  closed?: true;
   /** Variables holding a call's answer: never written in the summary (51 criterion 14). */
   httpVars?: string[];
   /** "Test" only: variables read from a secret of an answer, whatever their name (116). */
