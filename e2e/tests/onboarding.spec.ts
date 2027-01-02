@@ -52,6 +52,15 @@ test('a new person is welcomed once, takes the tour and sees the first steps (13
   await expect(steps).toHaveCount(0);
   expect((await hidden).ok()).toBe(true);
 
+  // 135-powered-by: the invitation waited for the welcome; refused, it is gone for the account
+  await expect(page.locator('.powered-by').first()).toHaveText('Feito com SuperBaileys');
+  const invite = page.getByRole('complementary', { name: 'Dar estrela no GitHub' });
+  await expect(invite).toBeVisible();
+  const refused = page.waitForResponse((r) => r.url().endsWith('/me/preferences'));
+  await invite.getByRole('button', { name: 'Dispensar' }).click();
+  await expect(invite).toHaveCount(0);
+  expect((await refused).ok()).toBe(true);
+
   // again, from the profile; Esc leaves it
   await page.goto('/settings/profile');
   await page.getByRole('link', { name: 'Fazer o tour de novo' }).click();
@@ -62,4 +71,5 @@ test('a new person is welcomed once, takes the tour and sees the first steps (13
   await expect(page.getByRole('heading', { name: 'Conversas' })).toBeVisible();
   await expect(tour).toHaveCount(0);
   await expect(steps).toHaveCount(0);
+  await expect(invite).toHaveCount(0);
 });

@@ -26,7 +26,7 @@ export interface Me {
     /** 65-i18n-web criterion 3; null follows the browser. */
     locale?: Locale | null;
     /** 95-ux-review criterion 13; absent from an older api, and then nothing of it is shown. */
-    onboarding?: { tour?: string; steps?: string };
+    onboarding?: { tour?: string; steps?: string; star?: string };
   };
   /** The operation mode of the installation (91-operation-mode); read it with `modeOf`. */
   mode?: Mode;

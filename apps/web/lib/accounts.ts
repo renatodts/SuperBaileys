@@ -243,6 +243,8 @@ export function auditSentence(tr: Translate, item: AuditItem): string {
         from: currencyWord(tr, d.from),
         to: currencyWord(tr, d.to),
       });
+    case 'instance.powered_by_changed':
+      return tr(d.on ? 'settings.whoTurnedOnPoweredBy' : 'settings.whoTurnedOffPoweredBy', { who });
     case 'instance.branding_updated':
       return tr('settings.whoChangedTheDefaultBrand', { who });
     case 'agency.created':

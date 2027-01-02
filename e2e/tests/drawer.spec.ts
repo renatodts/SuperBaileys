@@ -41,6 +41,8 @@ test.describe('phone', () => {
       'Dispositivos',
       'Bots',
       'Configurações',
+      // at its foot, while the branding is on (135-powered-by criterion 3)
+      'Feito com SuperBaileys',
     ]);
     await expect(drawer.getByRole('link', { name: 'Contatos' })).toHaveAttribute(
       'aria-current',

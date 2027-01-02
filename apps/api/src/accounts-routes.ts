@@ -15,6 +15,7 @@ import {
   getAccount,
   getCurrency,
   getMode,
+  getPoweredBy,
   InboxError,
   type InvitationView,
   insertReset,
@@ -40,6 +41,7 @@ import {
   setCurrency,
   setMemberRole,
   setMode,
+  setPoweredBy,
   setupNeeded,
   setWorkspaceLimits,
   setWorkspaceStatus,
@@ -341,6 +343,23 @@ export function registerAccountRoutes(app: FastifyInstance, c: AccountsRouteCont
       return sys(async (tx) => {
         await setCurrency(tx, actor, b.currency);
         return currencyOf(tx);
+      });
+    }),
+  );
+
+  // 135-powered-by criterion 1
+  const poweredByOf = async (tx: Tx) => ({ poweredBy: await getPoweredBy(tx) });
+  app.get(
+    '/admin/powered-by',
+    superAdmin(async () => sys(poweredByOf)),
+  );
+  app.put(
+    '/admin/powered-by',
+    superAdmin(async (req, _reply, actor) => {
+      const b = body(z.object({ poweredBy: z.boolean() }), req);
+      return sys(async (tx) => {
+        await setPoweredBy(tx, actor, b.poweredBy);
+        return poweredByOf(tx);
       });
     }),
   );

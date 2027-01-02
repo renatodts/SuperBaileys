@@ -1,16 +1,26 @@
 // The welcome, the tour and the first steps (95-ux-review criteria 13-16): what is shown, and to whom.
 
 import type { TourStep } from '@superbaileys/ui';
+import { canWork } from './brand';
 import type { MessageKey, Translate } from './i18n';
 import { severalWorkspaces } from './mode';
 import { numbersHref } from './numbers';
 import type { Me } from './types';
 
-type Part = 'tour' | 'steps';
+type Part = 'tour' | 'steps' | 'star';
 
 /** Whether this person still has it to see. An older api says nothing, and then nothing is shown. */
 export const stillToSee = (me: Pick<Me, 'preferences'>, part: Part): boolean =>
   me.preferences?.onboarding !== undefined && !me.preferences.onboarding[part];
+
+/**
+ * The invitation to star the project (135-powered-by criteria 4, 5): while the branding is on, until the
+ * person answers, and never with the welcome, which only who works in a workspace gets.
+ */
+export const showsStarInvite = (
+  me: Pick<Me, 'preferences' | 'workspaces'>,
+  poweredBy: boolean,
+): boolean => poweredBy && stillToSee(me, 'star') && !(canWork(me) && stillToSee(me, 'tour'));
 
 export interface FirstSteps {
   number: boolean;

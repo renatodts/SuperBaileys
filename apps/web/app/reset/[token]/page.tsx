@@ -6,6 +6,7 @@ import { accountErrorText } from '../../../lib/accounts';
 import { ApiError, api } from '../../../lib/client';
 import { BrandMark } from '../../brand';
 import { rich, useT } from '../../i18n';
+import { PoweredBy } from '../../powered-by';
 import { FieldBones } from '../../skeletons';
 import { ErrorLine, Hint, useRunner } from '../../ui';
 
@@ -87,6 +88,7 @@ export default function ResetPage({ params }: { params: Promise<{ token: string 
           </>
         )}
       </form>
+      <PoweredBy />
     </main>
   );
 }

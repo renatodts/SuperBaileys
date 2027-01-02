@@ -159,6 +159,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
         { id: 'ai', label: tr('settings.aiDefaults') },
         { id: 'mode', label: tr('mode.operationMode') },
         { id: 'currency', label: tr('currency.currency') },
+        { id: 'powered-by', label: tr('settings.poweredByTab') },
         { id: 'audit', label: tr('common.audit') },
       ],
     });

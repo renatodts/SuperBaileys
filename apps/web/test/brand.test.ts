@@ -21,8 +21,13 @@ describe('brand helpers (06-white-label)', () => {
       color: '#0b5cad',
       logoUrl: '/api/branding/logo/a?v=1',
       pinned: true,
+      poweredBy: true,
     };
     expect(brandOrDefault(ok)).toEqual(ok);
+    // 135-powered-by: only a clear yes of the api shows it
+    const { poweredBy: _, ...older } = ok;
+    expect(brandOrDefault(older).poweredBy).toBe(false);
+    expect(brandOrDefault({ ...ok, poweredBy: 'yes' }).poweredBy).toBe(false);
   });
 
   it('derives the weak colour by mixing into white (criterion 5)', () => {

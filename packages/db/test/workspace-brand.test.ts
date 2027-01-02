@@ -184,6 +184,7 @@ describe('which brand shows (criteria 3, 4, 5)', () => {
       color: '#7a1fa2',
       logoUrl: defaultLogo,
       pinned: false,
+      poweredBy: true,
     });
     // a name and a colour of its own: never beside the default logo
     expect(await show(id.x)).toMatchObject({ appName: 'Loja X', color: '#0b5fff', logoUrl: null });

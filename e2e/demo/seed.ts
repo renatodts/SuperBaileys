@@ -260,7 +260,7 @@ try {
             email,
             passwordHash: hash,
             locale: 'en',
-            onboarding: { tour: seen, steps: seen },
+            onboarding: { tour: seen, steps: seen, star: seen },
           })
           .returning(),
       );
@@ -273,7 +273,7 @@ try {
       passwordHash: hash,
       locale: 'en',
       isSuperAdmin: true,
-      onboarding: { tour: seen, steps: seen },
+      onboarding: { tour: seen, steps: seen, star: seen },
     });
     const person = (key: string) => {
       const p = team[key];

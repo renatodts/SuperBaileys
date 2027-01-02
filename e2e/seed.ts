@@ -21,7 +21,7 @@ try {
   const hash = await hashPassword(E2E_PASSWORD);
   // who already knows the panel: no welcome over the screens of the other tests (AD-117)
   const seen = new Date().toISOString();
-  const onboarding = { tour: seen, steps: seen };
+  const onboarding = { tour: seen, steps: seen, star: seen };
   const ids = await withSystem(owner.db, async (tx) => {
     const [main, other, alone, first] = await tx
       .insert(schema.workspaces)

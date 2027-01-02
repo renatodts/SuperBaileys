@@ -15,6 +15,7 @@ import type { Typing } from '../lib/viewing';
 import { BrandMark, useBrand } from './brand';
 import { useT } from './i18n';
 import { usePanelPresence } from './panel-presence';
+import { PoweredBy, StarInvite } from './powered-by';
 import { useTheme } from './theme';
 import { Avatar, Icon, type IconName } from './visual';
 
@@ -107,91 +108,96 @@ export function TopBar({
       </a>
     ));
   return (
-    <header className="topbar" ref={bar}>
-      {items.length > 0 && (
-        <button
-          type="button"
-          className="menu-button"
-          data-tour="menu"
-          ref={menuButton}
-          aria-label={tr('shell.openMenu')}
-          aria-expanded={menuOpen}
-          aria-controls="main-menu"
-          onClick={() => setMenuOpen(true)}
-        >
-          <Icon name="menu" />
-        </button>
-      )}
-      <BrandMark />
-      <nav aria-label={tr('shell.main')}>{links(false)}</nav>
-      <div className="account" data-tour="profile">
-        <Menu
-          label={tr('shell.accountOf', { name: me.user.name })}
-          className={`account-button${current === 'profile' ? ' current' : ''}`}
-          icon={
-            <>
-              <Avatar name={me.user.name} />
-              <span className="account-name">{me.user.name}</span>
-              <Icon name="updown" size={16} />
-            </>
-          }
-          items={[
-            {
-              id: 'profile',
-              label: tr('settings.myProfile'),
-              icon: <Icon name="user" />,
-              href: '/settings/profile',
-              current: onProfile,
-            },
-            ...THEME_ITEMS.map(([id, icon, label]) => ({
-              id,
-              label: tr(label),
-              icon: <Icon name={icon} />,
-              group: tr('shell.theme'),
-              compact: true,
-              chosen: theme === id,
-              onSelect: () => setTheme(id),
-            })),
-            {
-              id: 'logout',
-              label: tr('common.signOut'),
-              icon: <Icon name="logout" />,
-              onSelect: () => void logout(),
-            },
-          ]}
-        />
-      </div>
-      {items.length > 0 && (
-        <Drawer
-          id="main-menu"
-          label={tr('shell.menu')}
-          open={menuOpen}
-          onOpenChange={setMenuOpen}
-          returnFocus={menuButton}
-          openZone={bar}
-          media={PHONE}
-          canSwipe={() =>
-            window.matchMedia(PHONE).matches &&
-            !!menuButton.current?.checkVisibility() &&
-            !document.querySelector('dialog[open], .ui-menu:popover-open')
-          }
-        >
-          <div className="menu-head">
-            {place ? <strong>{place}</strong> : <span />}
-            <button
-              type="button"
-              aria-label={tr('shell.closeMenu')}
-              onClick={() => setMenuOpen(false)}
-            >
-              <Icon name="close" />
-            </button>
-          </div>
-          <nav aria-label={tr('shell.main')} className="menu-nav">
-            {links(true)}
-          </nav>
-        </Drawer>
-      )}
-    </header>
+    <>
+      <header className="topbar" ref={bar}>
+        {items.length > 0 && (
+          <button
+            type="button"
+            className="menu-button"
+            data-tour="menu"
+            ref={menuButton}
+            aria-label={tr('shell.openMenu')}
+            aria-expanded={menuOpen}
+            aria-controls="main-menu"
+            onClick={() => setMenuOpen(true)}
+          >
+            <Icon name="menu" />
+          </button>
+        )}
+        <BrandMark />
+        <nav aria-label={tr('shell.main')}>{links(false)}</nav>
+        <div className="account" data-tour="profile">
+          <Menu
+            label={tr('shell.accountOf', { name: me.user.name })}
+            className={`account-button${current === 'profile' ? ' current' : ''}`}
+            icon={
+              <>
+                <Avatar name={me.user.name} />
+                <span className="account-name">{me.user.name}</span>
+                <Icon name="updown" size={16} />
+              </>
+            }
+            items={[
+              {
+                id: 'profile',
+                label: tr('settings.myProfile'),
+                icon: <Icon name="user" />,
+                href: '/settings/profile',
+                current: onProfile,
+              },
+              ...THEME_ITEMS.map(([id, icon, label]) => ({
+                id,
+                label: tr(label),
+                icon: <Icon name={icon} />,
+                group: tr('shell.theme'),
+                compact: true,
+                chosen: theme === id,
+                onSelect: () => setTheme(id),
+              })),
+              {
+                id: 'logout',
+                label: tr('common.signOut'),
+                icon: <Icon name="logout" />,
+                onSelect: () => void logout(),
+              },
+            ]}
+          />
+        </div>
+        <PoweredBy />
+        {items.length > 0 && (
+          <Drawer
+            id="main-menu"
+            label={tr('shell.menu')}
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            returnFocus={menuButton}
+            openZone={bar}
+            media={PHONE}
+            canSwipe={() =>
+              window.matchMedia(PHONE).matches &&
+              !!menuButton.current?.checkVisibility() &&
+              !document.querySelector('dialog[open], .ui-menu:popover-open')
+            }
+          >
+            <div className="menu-head">
+              {place ? <strong>{place}</strong> : <span />}
+              <button
+                type="button"
+                aria-label={tr('shell.closeMenu')}
+                onClick={() => setMenuOpen(false)}
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+            <nav aria-label={tr('shell.main')} className="menu-nav">
+              {links(true)}
+            </nav>
+            <PoweredBy />
+          </Drawer>
+        )}
+      </header>
+      <StarInvite me={me} />
+    </>
   );
 }
 

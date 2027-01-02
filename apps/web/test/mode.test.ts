@@ -24,7 +24,7 @@ const platform = (me: Parameters<typeof settingsSections>[1]) =>
 
 describe('the Platform category', () => {
   it('has the workspaces where there are several (criterion 9)', () => {
-    const all = ['accounts', 'workspaces', 'ai', 'mode', 'currency', 'audit'];
+    const all = ['accounts', 'workspaces', 'ai', 'mode', 'currency', 'powered-by', 'audit'];
     expect(platform({ ...admin, mode: 'workspaces' })).toEqual(all);
     expect(platform(admin)).toEqual(all);
   });
@@ -34,6 +34,7 @@ describe('the Platform category', () => {
       'ai',
       'mode',
       'currency',
+      'powered-by',
       'audit',
     ]);
     expect(platform({ ...admin, workspaces: [], mode: 'personal' })).toContain('workspaces');

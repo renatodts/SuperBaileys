@@ -25,4 +25,9 @@ export const shell = {
   theNumberNIsDisconnected: 'The WhatsApp number {n} is disconnected.',
   theNumberNWorkspaceIsDisconnected: 'The WhatsApp number {n} ({workspace}) is disconnected.',
   seeNumbers: 'See numbers',
+  poweredBy: 'Powered by SuperBaileys',
+  starInvite: "If you're enjoying SuperBaileys, give the project a star on GitHub!",
+  starOnGitHub: 'Star on GitHub',
+  inviteNotRefused: "Couldn't dismiss the invitation. Try again.",
+  noThanks: 'No, thanks',
 } as const;

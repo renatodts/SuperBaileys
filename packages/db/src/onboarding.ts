@@ -4,7 +4,8 @@ import { eq, sql } from 'drizzle-orm';
 import type { Db, Tx } from './client.js';
 import { users } from './schema.js';
 
-export const ONBOARDING_KEYS = ['tour', 'steps'] as const;
+/** `star` is the invitation to star the project on GitHub (135-powered-by). */
+export const ONBOARDING_KEYS = ['tour', 'steps', 'star'] as const;
 export type OnboardingKey = (typeof ONBOARDING_KEYS)[number];
 /** The moment each one was finished or dismissed; absent, the person did not see it yet. */
 export type Onboarding = Partial<Record<OnboardingKey, string>>;

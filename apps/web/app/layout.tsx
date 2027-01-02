@@ -26,6 +26,7 @@ import '@superbaileys/ui/toast.css';
 import '@superbaileys/ui/tour.css';
 import './globals.css';
 import './onboarding.css';
+import './powered-by.css';
 import './skeletons.css';
 
 export const dynamic = 'force-dynamic';

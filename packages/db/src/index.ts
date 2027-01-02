@@ -78,6 +78,7 @@ export * from './person-data.js';
 export * from './person-keys.js';
 export * from './phone.js';
 export * from './pipelines.js';
+export * from './powered-by.js';
 export * from './privacy-requests.js';
 export * from './quick-replies.js';
 export * from './retention.js';

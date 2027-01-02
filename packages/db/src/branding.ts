@@ -2,6 +2,7 @@ import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
 import { type AuditActor, audit, type Manager, requireAdminOf } from './accounts.js';
 import type { Db, Tx } from './client.js';
 import { InboxError } from './inbox.js';
+import { getPoweredBy } from './powered-by.js';
 import { instanceSettings, workspaces } from './schema.js';
 
 // White-label (06-white-label, AD-026) of the platform and of each workspace (80-company-brand, AD-100;
@@ -32,6 +33,8 @@ export interface Brand {
   color: string;
   logoUrl: string | null;
   pinned: boolean;
+  /** Whether the branding of SuperBaileys itself shows (135-powered-by): of the installation, whatever the brand. */
+  poweredBy: boolean;
 }
 
 /** What is read and edited in the "Brand" tab of a workspace, or as the platform's default. */
@@ -344,10 +347,16 @@ function effective(
   };
 }
 
-const toBrand = (row: PanelRow | null, platform: StoredBranding, pinned: boolean): Brand => ({
+const toBrand = (
+  row: PanelRow | null,
+  platform: StoredBranding,
+  pinned: boolean,
+  poweredBy: boolean,
+): Brand => ({
   workspaceId: row?.workspace_id ?? null,
   ...effective(row, platform),
   pinned,
+  poweredBy,
 });
 
 /** The workspace whose brand a person sees after signing in: their only one. */
@@ -376,20 +385,24 @@ export async function resolveBrand(
   db: Db,
   input: { host: string; workspaceId?: PanelWorkspace },
 ): Promise<Brand> {
-  const [hostRow, platform] = await Promise.all([panelForHost(db, input.host), platformBrand(db)]);
+  const [hostRow, platform, poweredBy] = await Promise.all([
+    panelForHost(db, input.host),
+    platformBrand(db),
+    getPoweredBy(db),
+  ]);
   const pinned = hostRow !== null;
   const mine =
     !hostRow?.workspace_id && input.workspaceId
       ? await panelForWorkspace(db, input.workspaceId)
       : null;
-  return toBrand(mine ?? hostRow ?? platform.only, platform.branding, pinned);
+  return toBrand(mine ?? hostRow ?? platform.only, platform.branding, pinned, poweredBy);
 }
 
 /** The brand of a workspace, or the default, for pages that know it from a token (criterion 23). */
 export async function brandOfPanel(db: Db | Tx, workspaceId: PanelWorkspace): Promise<Brand> {
   const platform = await platformBrand(db);
   const row = workspaceId ? await panelForWorkspace(db, workspaceId) : platform.only;
-  return toBrand(row, platform.branding, false);
+  return toBrand(row, platform.branding, false, await getPoweredBy(db));
 }
 
 // ------------------------------------------------------------------ settings

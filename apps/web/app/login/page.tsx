@@ -6,6 +6,7 @@ import { safeNext } from '../../lib/accounts';
 import { ApiError, api } from '../../lib/client';
 import { BrandMark } from '../brand';
 import { useT } from '../i18n';
+import { PoweredBy } from '../powered-by';
 
 export default function LoginPage() {
   const tr = useT();
@@ -74,6 +75,7 @@ export default function LoginPage() {
         </button>
         {setupNeeded && <a href="/setup">{tr('auth.firstInstallationSetUpTheSuper')}</a>}
       </form>
+      <PoweredBy />
     </main>
   );
 }
