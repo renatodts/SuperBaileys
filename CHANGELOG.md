@@ -4,6 +4,16 @@ What changes for who uses or runs SuperBaileys, version by version. While the nu
 with 0, a new middle number, as from v0.1 to v0.2, may have breaking changes. Before an update read **Breaking changes** of every
 version between yours and the new one, then follow [Update](https://github.com/renatodts/SuperBaileys/blob/main/docs/self-hosting.md#update).
 
+## v0.5.0
+
+The choices made once for the whole installation are in one place. The database does not change. Going back to v0.4.0: on Coolify, use Rollback
+on the four apps, the api first.
+
+### Changed
+
+- **Operation mode, currency and SuperBaileys branding are in one tab**, Settings › Platform › Installation. Each keeps the value it had, and old
+  links lead there.
+
 ## v0.4.0
 
 A flow can keep serving a customer without a person, and the panel has a signature of SuperBaileys that the super-admin can turn off. Going back
