@@ -4,6 +4,24 @@ What changes for who uses or runs SuperBaileys, version by version. While the nu
 with 0, a new middle number, as from v0.1 to v0.2, may have breaking changes. Before an update read **Breaking changes** of every
 version between yours and the new one, then follow [Update](https://github.com/renatodts/SuperBaileys/blob/main/docs/self-hosting.md#update).
 
+## v0.4.0
+
+A flow can keep serving a customer without a person, and the panel has a signature of SuperBaileys that the super-admin can turn off. Going back
+to v0.3.0: on Coolify, use Rollback on the four apps, the api first. There, flows with Continuous service leave the conversation for a person again.
+
+### Breaking changes
+
+- **The panel shows "Powered by SuperBaileys"** at sign-in and in the menu, and a line at the bottom of the page invites each person to star
+  the project on GitHub until they answer it. Both are on after the update, on workspaces' own domains too. If you offer the panel under your own
+  brand, the super-admin turns both off in Settings › Platform › SuperBaileys branding.
+
+### Added
+
+- **Continuous service**, in the settings of each flow, off by default. When the customer stops answering or the message limit is reached in an AI
+  chat, the bot closes the service instead of leaving it for an attendant, and answers again as soon as the customer returns. After an AI chat, the
+  AI writes a summary as an internal note and goes on from it in the next service: one more call to the model each time. A person is still called
+  when the customer asks, when the AI fails, when a message has no answer, or past the daily limit of bot messages for that customer (100, up to 500).
+
 ## v0.3.0
 
 AI agents find answers by meaning and send photos of products, and each workspace can have its own AI connections. Going back to v0.2.0: on
