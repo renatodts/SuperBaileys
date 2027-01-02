@@ -170,10 +170,10 @@ How you will use it is the **operation mode**, and the panel shows only what it 
 | Personal   | one person                                       | one workspace, one brand |
 | Workspaces | one or more workspaces, each with its own people | the list of workspaces   |
 
-The super-admin changes it in **Settings → Platform → Operation mode** at any time; nothing is deleted. Personal needs a single active
+The super-admin changes it in **Settings → Platform → Installation** at any time; nothing is deleted. Personal needs a single active
 workspace: archive the others first. Installations that skip the setup page start as Workspaces.
 
-The setup page also asks for the **currency** of the platform, changed later in **Settings → Platform → Currency**. Installations older than this choice
+The setup page also asks for the **currency** of the platform, changed later in **Settings → Platform → Installation**. Installations older than this choice
 work in reais.
 
 If you set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (at least 12 characters) before first
@@ -284,7 +284,7 @@ goes to its workspace when it has only one without a domain. The others keep wor
 
 **SuperBaileys branding** is apart from those brands and belongs to the installation. It is on by default, also after an update: "Powered by
 SuperBaileys" shows at sign-in and in the menu, on workspaces' domains too, and a line at the bottom of the page invites each person, until they
-answer, to star the project on GitHub. If you offer the panel under your own brand, turn both off in **Settings → Platform → SuperBaileys branding**.
+answer, to star the project on GitHub. If you offer the panel under your own brand, turn both off in **Settings → Platform → Installation**.
 
 An archived workspace keeps its domain: nobody signs in there and it gets no certificate. To free the
 domain, unarchive the workspace and remove it.

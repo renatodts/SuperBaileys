@@ -113,6 +113,11 @@ describe('the categories of Settings (82-settings-page criterion 2)', () => {
     if (!service) throw new Error('no service');
     expect(tabOf(service, 'queues')).toBe('departments');
     expect(tabOf(people, undefined)).toBe('team');
+    // three tabs before 136-installation-tab
+    const platform = settingsSections(pt, superAdmin).find((x) => x.id === 'platform');
+    if (!platform) throw new Error('no platform');
+    for (const old of ['mode', 'currency', 'powered-by'])
+      expect(tabOf(platform, old)).toBe('installation');
   });
 });
 

@@ -6,12 +6,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import { useT } from '../i18n';
 import { useRunner } from '../ui';
+import { BlockFailed, InstallationBlock } from './installation-block';
 
 interface PoweredByState {
   poweredBy: boolean;
 }
 
-/** Platform › SuperBaileys branding (135-powered-by criterion 1). */
+/** Platform › Installation: the SuperBaileys branding (135-powered-by criterion 1). */
 export function PlatformPoweredBy() {
   const tr = useT();
   const router = useRouter();
@@ -28,22 +29,19 @@ export function PlatformPoweredBy() {
     void load();
   }, [load]);
 
+  const title = tr('settings.poweredBy');
   if (!state)
     return failed ? (
-      <div className="empty">
-        <p>{tr('settings.couldntLoadPoweredBy')}</p>
-        <button type="button" onClick={() => void load()}>
-          {tr('common.tryAgain')}
-        </button>
-      </div>
+      <BlockFailed
+        title={title}
+        text={tr('settings.couldntLoadPoweredBy')}
+        onRetry={() => void load()}
+      />
     ) : (
       <Skeleton>
-        <section className="ui-card">
-          <div>
-            <Bone w={220} />
-            <Bone w="80%" />
-          </div>
-        </section>
+        <InstallationBlock title={title} line={tr('settings.showPoweredByHelp')}>
+          <Bone kind="block" w={38} h={22} />
+        </InstallationBlock>
       </Skeleton>
     );
 
@@ -59,9 +57,10 @@ export function PlatformPoweredBy() {
     router.refresh();
   }
   return (
-    <section className="ui-card" aria-label={tr('settings.poweredByTab')}>
+    <section aria-label={title}>
       <Switch
-        label={tr('settings.showPoweredBy')}
+        className="installation-switch"
+        label={title}
         description={tr('settings.showPoweredByHelp')}
         checked={state.poweredBy}
         busy={busy}

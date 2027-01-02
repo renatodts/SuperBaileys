@@ -88,7 +88,8 @@ Added by 82-settings-page (AD-102), approved by Renato on 2026-12-22 after he re
 4. The tab and the workspace stay in the address.
 5. **A subject is in one place** (Renato, 2026-12-24): never the same tab in two categories. What has a version of the
    workspace and one of the platform is one screen, with a selector at its top. A tab is named by what is in it, never "General", and
-   holds only things of one group. The menu goes from the person and the workspace to its parts, then to the platform, parted by lines.
+   holds only things of one group. What is chosen once for the whole platform and seldom changes is a block of **Installation** (AD-155): its name, one
+   short line and the control at the end. The menu goes from the person and the workspace to its parts, then to the platform, parted by lines.
    **A choice that applies to everything a person does is in My profile**, never in the menu or panel of one
    conversation, contact or deal, where it reads as being about that one (Renato, 2026-12-23). Its description
    says what others will see.
