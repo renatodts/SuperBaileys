@@ -5,6 +5,13 @@
 **Break the plan:** round 1 - critical: 0, high: 4, all taken - who works in no workspace never ends the welcome, so the wait is not for them (5); the signature
 between 821 and 1060 px has an answer (3, decision 6); a refusal that could not be saved says so (6); the seeds and the two tests of the exact keys are named.
 
+**Review:** a fresh code reviewer (2 low, both docs) and a fresh visual reviewer (the three pass; 1 medium, 3 low).
+**Fix pass:** done - the switch is named by what it shows, because the panel's own logo stays when it is off, and its help says where that one is; the toast of a
+refusal not saved says so; 403 tested; the two docs. Left out: "Dispensar" stays (product owner), the two lines on a phone go with one press.
+**Side effects check:** audit sentence, access, migration, screen, copy, docs, decisions - the row of tabs of Platform no longer fitted at 1280 px, fixed.
+**Docs check:** `docs/user-guide.md`, `docs/self-hosting.md`, `docs/architecture.md`, `docs/decisions.md`, the `AGENTS.md` of `packages/db` and `apps/web`; `apps/api/AGENTS.md`
+says nothing false.
+
 ## Problem
 
 Renato, 2027-01-02 (translated): "Put an option in the platform to turn the SuperBaileys branding on or off, and besides that a friendly notice
@@ -48,7 +55,7 @@ with the menu are taken again only if the signature is on them.
 
 ## Criteria
 
-1. WHEN the super-admin opens Settings › Platform › SuperBaileys branding THEN a switch "Show SuperBaileys branding" SHALL say whether it is on, save at once
+1. WHEN the super-admin opens Settings › Platform › SuperBaileys branding THEN a switch "Show “Powered by SuperBaileys”" SHALL say whether it is on, save at once
    with a toast and an audit row, and the screen SHALL follow without a manual reload; not saved, it SHALL go back with an error toast; anybody else SHALL get 401 or 403
 2. An installation, new or updated, SHALL have it on until somebody turns it off
 3. WHILE it is on, "Powered by SuperBaileys" SHALL show under the box of the pages outside the panel (signing in, invitation, new password, setup) and at the foot of the
@@ -81,12 +88,12 @@ with the menu are taken again only if the signature is on them.
 
 ## Side effects
 
-| Item              | Applies? | Where                                                                  |
-| ----------------- | -------- | ---------------------------------------------------------------------- |
-| Audit sentence    | yes      | 1; `auditSentence`, both languages                                     |
-| Access            | yes      | 1                                                                      |
-| Migration         | yes      | one column with a default; the version before ignores it               |
-| Screen or control | yes      | 1, 3 to 6; both sizes, light and dark; visual review                   |
-| Copy              | yes      | both catalogs                                                          |
-| Docs              | yes      | user guide, self-hosting (white-label), `AGENTS.md` of db, api and web |
-| Decisions         | yes      | AD-154                                                                 |
+| Item              | Applies? | Where                                                                           |
+| ----------------- | -------- | ------------------------------------------------------------------------------- |
+| Audit sentence    | yes      | 1; `auditSentence`, both languages                                              |
+| Access            | yes      | 1                                                                               |
+| Migration         | yes      | one column with a default; the version before ignores it                        |
+| Screen or control | yes      | 1, 3 to 6; both sizes, light and dark; visual review                            |
+| Copy              | yes      | both catalogs                                                                   |
+| Docs              | yes      | user guide, self-hosting (white-label), architecture, `AGENTS.md` of db and web |
+| Decisions         | yes      | AD-154                                                                          |

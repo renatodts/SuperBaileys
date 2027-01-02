@@ -100,9 +100,9 @@ export const settings: Record<keyof typeof en, string> = {
     'Arquivado: as pessoas dele estão sem acesso e os números do WhatsApp estão pausados.',
   linkToInvite: 'Link de convite para {email} · {name}',
   poweredByTab: 'Marca SuperBaileys',
-  showPoweredBy: 'Mostrar a marca SuperBaileys',
+  showPoweredBy: 'Mostrar “Feito com SuperBaileys”',
   showPoweredByHelp:
-    'Mostra “Feito com SuperBaileys” no login e no menu, e um convite para dar uma estrela ao projeto no GitHub.',
+    'Aparece no login e no menu, com um convite para dar uma estrela ao projeto no GitHub. O nome e o logo do painel ficam em Marca e domínio.',
   couldntLoadPoweredBy: 'Não foi possível carregar esta configuração.',
   whoTurnedOnPoweredBy: '{who} ativou a marca SuperBaileys',
   whoTurnedOffPoweredBy: '{who} desativou a marca SuperBaileys',

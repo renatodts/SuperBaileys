@@ -69,6 +69,12 @@
     display: none;
   }
 }
+/* a full board of Sales still ends with the page (`.column` of sales.css) */
+@media (min-width: 821px) and (min-height: 521px) {
+  .app:has(.star-invite) .column {
+    max-height: calc(100dvh - 360px);
+  }
+}
 /* a low window has room only for the work */
 @media (max-height: 520px) {
   .star-invite {

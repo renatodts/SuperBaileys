@@ -30,5 +30,6 @@ export const shell: Record<keyof typeof en, string> = {
   poweredBy: 'Feito com SuperBaileys',
   starInvite: 'Se você está gostando do SuperBaileys, deixe uma estrela para o projeto no GitHub!',
   starOnGitHub: 'Dar estrela no GitHub',
+  inviteNotRefused: 'Não foi possível dispensar o convite. Tente de novo.',
   noThanks: 'Dispensar',
 };

@@ -349,13 +349,19 @@ describe('S1: first install to the first admin', () => {
 
   it('a non super-admin gets 403 on /admin (criterion 3)', async () => {
     const id = randomUUID();
-    for (const path of ['/admin/accounts', `/admin/accounts/${id}`, '/admin/version']) {
+    for (const path of [
+      '/admin/accounts',
+      `/admin/accounts/${id}`,
+      '/admin/version',
+      '/admin/powered-by',
+    ]) {
       expect((await as(adminCookie).get(path)).statusCode).toBe(403);
       expect((await as().get(path)).statusCode).toBe(401);
     }
     // 118 criterion 27: an admin makes, archives and brings back nothing, theirs included
     const own = `/admin/workspaces/${workspaceX}`;
     for (const [method, path] of [
+      ['PUT', '/admin/powered-by'],
       ['POST', '/admin/workspaces'],
       ['POST', `${own}/archive`],
       ['POST', `${own}/unarchive`],

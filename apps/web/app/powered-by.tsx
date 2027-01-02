@@ -50,7 +50,7 @@ export function StarInvite({ me }: { me: Me }) {
       // who went to GitHub has nothing to do again; who refused must know that it was not saved
       if (!refused) return;
       end(false);
-      fail(tr('common.couldntSaveTryAgain'));
+      fail(tr('shell.inviteNotRefused'));
     });
   }
   return (
