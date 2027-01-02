@@ -92,7 +92,7 @@ export const users = pgTable(
     locale: text('locale', { enum: ['en', 'pt-BR'] }),
     /** What of the panel's welcome this person already ended (95-ux-review door 1): `onboarding.ts`. */
     onboarding: jsonb('onboarding')
-      .$type<{ tour?: string; steps?: string }>()
+      .$type<{ tour?: string; steps?: string; star?: string }>()
       .notNull()
       .default(sql`'{}'::jsonb`),
     createdAt: createdAt(),
@@ -1894,6 +1894,8 @@ export const instanceSettings = pgTable('instance_settings', {
   currency: text('currency').notNull().default('BRL'),
   /** The brand of the platform: what shows where a workspace sets none (118-workspaces-only). */
   branding: jsonb('branding').notNull().default(sql`'{}'::jsonb`),
+  /** Whether the panel shows the branding of SuperBaileys itself (135-powered-by): `powered-by.ts`. */
+  poweredBy: boolean('powered_by').notNull().default(true),
   updatedAt: updatedAt(),
 });
 

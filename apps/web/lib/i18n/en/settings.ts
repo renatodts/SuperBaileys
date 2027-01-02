@@ -95,4 +95,11 @@ export const settings = {
   workspaceUnarchived: 'Workspace unarchived.',
   workspaceIsArchived: 'Archived: its people have no access and its WhatsApp numbers are paused.',
   linkToInvite: 'Invitation link for {email} · {name}',
+  poweredByTab: 'SuperBaileys branding',
+  showPoweredBy: 'Show SuperBaileys branding',
+  showPoweredByHelp:
+    'Shows “Powered by SuperBaileys” at sign-in and in the menu, and an invitation to star the project on GitHub.',
+  couldntLoadPoweredBy: "Couldn't load this setting.",
+  whoTurnedOnPoweredBy: '{who} turned on the SuperBaileys branding',
+  whoTurnedOffPoweredBy: '{who} turned off the SuperBaileys branding',
 } as const;

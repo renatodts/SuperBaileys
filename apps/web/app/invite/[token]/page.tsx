@@ -9,6 +9,7 @@ import { ApiError, api } from '../../../lib/client';
 import { NAMES } from '../../../lib/names';
 import { BrandMark } from '../../brand';
 import { rich, useT } from '../../i18n';
+import { PoweredBy } from '../../powered-by';
 import { FieldBones } from '../../skeletons';
 import { ErrorLine, Hint, useRunner } from '../../ui';
 
@@ -83,6 +84,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
             {tr('auth.goToSignIn')}
           </a>
         </form>
+        <PoweredBy />
       </main>
     );
   }
@@ -104,6 +106,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
             <Bone kind="button" w="100%" />
           </form>
         </Skeleton>
+        <PoweredBy />
       </main>
     );
   }
@@ -177,6 +180,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
           )}
           <ErrorLine error={error} />
         </form>
+        <PoweredBy />
       </main>
     );
   }
@@ -223,6 +227,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
           {busy ? tr('auth.signingIn') : tr('auth.acceptInvitation')}
         </button>
       </form>
+      <PoweredBy />
     </main>
   );
 }

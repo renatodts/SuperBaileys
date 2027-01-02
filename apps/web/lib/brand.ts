@@ -9,6 +9,8 @@ export interface Brand {
   color: string;
   logoUrl: string | null;
   pinned: boolean;
+  /** The branding of SuperBaileys itself (135-powered-by); off while the api did not say it is on. */
+  poweredBy: boolean;
 }
 
 export const DEFAULT_BRAND: Brand = {
@@ -17,6 +19,7 @@ export const DEFAULT_BRAND: Brand = {
   color: '#12805c',
   logoUrl: null,
   pinned: false,
+  poweredBy: false,
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -34,6 +37,7 @@ export function brandOrDefault(raw: unknown): Brand {
         ? r.logoUrl
         : null,
     pinned: r.pinned === true,
+    poweredBy: r.poweredBy === true,
   };
 }
 

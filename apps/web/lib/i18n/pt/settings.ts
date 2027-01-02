@@ -99,4 +99,11 @@ export const settings: Record<keyof typeof en, string> = {
   workspaceIsArchived:
     'Arquivado: as pessoas dele estão sem acesso e os números do WhatsApp estão pausados.',
   linkToInvite: 'Link de convite para {email} · {name}',
+  poweredByTab: 'Marca SuperBaileys',
+  showPoweredBy: 'Mostrar a marca SuperBaileys',
+  showPoweredByHelp:
+    'Mostra “Feito com SuperBaileys” no login e no menu, e um convite para dar uma estrela ao projeto no GitHub.',
+  couldntLoadPoweredBy: 'Não foi possível carregar esta configuração.',
+  whoTurnedOnPoweredBy: '{who} ativou a marca SuperBaileys',
+  whoTurnedOffPoweredBy: '{who} desativou a marca SuperBaileys',
 };

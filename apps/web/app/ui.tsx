@@ -9,6 +9,7 @@ import { ApiError, api } from '../lib/client';
 import { WORKSPACES_HREF } from '../lib/mode';
 import type { Me } from '../lib/types';
 import { useT } from './i18n';
+import { PoweredBy } from './powered-by';
 import { Icon, type IconName } from './visual';
 
 /** Criterion 7: someone with no workspace left. */
@@ -28,6 +29,7 @@ export function NoAccess({ me }: { me: Me }) {
           {tr('common.signOut')}
         </button>
       </form>
+      <PoweredBy />
     </main>
   );
 }

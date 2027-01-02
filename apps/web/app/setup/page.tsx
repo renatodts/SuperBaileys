@@ -8,6 +8,7 @@ import { currencyOptions } from '../../lib/money';
 import { BrandMark } from '../brand';
 import { rich, useT } from '../i18n';
 import { ModeCards } from '../mode-cards';
+import { PoweredBy } from '../powered-by';
 import { FieldBones, ModeBones } from '../skeletons';
 import { ErrorLine, Hint, useRunner } from '../ui';
 
@@ -72,6 +73,7 @@ export default function SetupPage() {
             <Bone kind="button" w="100%" />
           </form>
         </Skeleton>
+        <PoweredBy />
       </main>
     );
   return (
@@ -135,6 +137,7 @@ export default function SetupPage() {
           {busy ? tr('auth.creating') : tr('auth.createSuperAdmin')}
         </button>
       </form>
+      <PoweredBy />
     </main>
   );
 }

@@ -144,6 +144,12 @@
   flex: none;
   white-space: nowrap;
 }
+/* the longest row of tabs fits whole at 1280 px */
+@media (min-width: 821px) {
+  .page.settings .settings-of-platform .tabs button {
+    padding-inline: 11px;
+  }
+}
 .settings-tab,
 .settings-form,
 .settings-tab .side-panel-host > :first-child {

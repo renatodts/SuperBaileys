@@ -27,4 +27,8 @@ export const shell: Record<keyof typeof en, string> = {
   theNumberNIsDisconnected: 'O número do WhatsApp {n} está desconectado.',
   theNumberNWorkspaceIsDisconnected: 'O número do WhatsApp {n} ({workspace}) está desconectado.',
   seeNumbers: 'Ver números',
+  poweredBy: 'Feito com SuperBaileys',
+  starInvite: 'Se você está gostando do SuperBaileys, deixe uma estrela para o projeto no GitHub!',
+  starOnGitHub: 'Dar estrela no GitHub',
+  noThanks: 'Dispensar',
 };

@@ -215,13 +215,14 @@ describe('brand settings of a workspace (criteria 3, 7, 9, 11)', () => {
 describe('the default brand (118-workspaces-only criterion 11)', () => {
   const at = (host: string, workspaceId?: string) =>
     resolveBrand(app.db, { host, ...(workspaceId ? { workspaceId } : {}) });
-  it('exactly five keys, and the look of the product while nobody sets one', async () => {
+  it('exactly six keys, and the look of the product while nobody sets one', async () => {
     const def = {
       workspaceId: null,
       appName: DEFAULT_APP_NAME,
       color: DEFAULT_COLOR,
       logoUrl: null,
       pinned: false,
+      poweredBy: true,
     };
     expect(await at('unknown.example')).toEqual(def);
     expect(await brandOfPanel(app.db, null)).toEqual(def);

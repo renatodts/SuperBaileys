@@ -222,6 +222,34 @@ describe('S1: first install to the first admin', () => {
     });
   });
 
+  it('only the super-admin turns the branding of SuperBaileys off, for who is signed in or not (135-powered-by 1, 2)', async () => {
+    const shown = async () => (await as().get('/branding')).json().poweredBy;
+    expect((await as().get('/admin/powered-by')).statusCode).toBe(401);
+    expect((await as(superCookie).get('/admin/powered-by')).json()).toEqual({ poweredBy: true });
+    expect(await shown()).toBe(true);
+    const put = (poweredBy: unknown) =>
+      as(superCookie).send('PUT', '/admin/powered-by', { poweredBy });
+    expect((await put('no')).statusCode).toBe(400);
+    expect((await put(false)).json()).toEqual({ poweredBy: false });
+    await put(false);
+    expect(await shown()).toBe(false);
+    const rows = await owner.db
+      .select({ detail: schema.auditLog.detail })
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.action, 'instance.powered_by_changed'));
+    // the same answer again changes nothing and is not written down
+    expect(rows).toEqual([{ detail: { on: false } }]);
+    expect((await put(true)).json()).toEqual({ poweredBy: true });
+  });
+
+  it('the star invitation ends for the person, and stays ended (135-powered-by 6)', async () => {
+    const star = async () => (await as(superCookie).get('/me')).json().preferences.onboarding.star;
+    expect(await star()).toBeUndefined();
+    const end = () => as(superCookie).send('PATCH', '/me/preferences', { onboarding: 'star' });
+    expect((await end()).statusCode).toBe(200);
+    expect(await star()).toEqual(expect.any(String));
+  });
+
   it('only the super-admin reads whether there is a new version (107-version-notice 1)', async () => {
     expect((await as().get('/admin/version')).statusCode).toBe(401);
     expect((await as(superCookie).get('/admin/version')).json()).toMatchObject({

@@ -142,7 +142,7 @@ async function login(name: string, host = MAIN) {
 const cookies: Record<string, string> = {};
 
 describe('S1: name and colour (criteria 1-7)', () => {
-  it('default brand with exactly six keys for no session on the main host (criterion 2)', async () => {
+  it('default brand with exactly seven keys for no session on the main host (criterion 2)', async () => {
     const r = await as().get('/branding');
     expect(r.statusCode).toBe(200);
     expect(r.json()).toEqual({
@@ -152,6 +152,8 @@ describe('S1: name and colour (criteria 1-7)', () => {
       color: '#12805c',
       logoUrl: null,
       pinned: false,
+      // 135-powered-by criterion 2
+      poweredBy: true,
     });
   });
 

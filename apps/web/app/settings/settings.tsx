@@ -41,6 +41,7 @@ import { Pipelines } from './pipelines';
 import { Accounts } from './platform';
 import { PlatformAi } from './platform-ai';
 import { PlatformElsewhere } from './platform-elsewhere';
+import { PlatformPoweredBy } from './powered-by';
 import { PrivacyAdmin } from './privacy';
 import { Conversations, Details, Password } from './profile';
 import { QuickRepliesAdmin } from './quick-replies';
@@ -96,6 +97,7 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
     audit: () => <PlatformAudit />,
     mode: () => <OperationMode />,
     currency: () => <PlatformCurrency />,
+    'powered-by': () => <PlatformPoweredBy />,
     elsewhere: () => <PlatformElsewhere />,
   },
 };

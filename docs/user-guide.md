@@ -202,7 +202,7 @@ asks for a typed word before it goes on.
 | AI connections   | the AI providers with their keys, their use, audio transcription and knowledge search | workspace admins, super-admin |
 | Brand and domain | the look of the panel and its own address                                             | workspace admins, super-admin |
 | Privacy          | requests about personal data, how long to keep it, who gets it                        | workspace admins              |
-| Platform         | accounts, workspaces, AI defaults, audit log, operation mode and currency             | the super-admin               |
+| Platform         | accounts, workspaces, AI defaults, audit log, operation mode, currency, branding      | the super-admin               |
 
 The super-admin says in **Platform → Operation mode** how the installation is used: Personal or Workspaces. In Personal there is one workspace, and
 no pickers ([what each mode shows](self-hosting.md#first-conversation)). The rest of this page describes Workspaces, which has everything.
@@ -211,6 +211,9 @@ no pickers ([what each mode shows](self-hosting.md#first-conversation)). The res
 write. Changing it converts nothing: saved amounts keep their numbers. While an online store is on, the currency cannot change: the
 store sells in it too. Fields
 of an amount show its symbol and format what you type: "2500" becomes "2.500,00".
+
+**Platform → SuperBaileys branding** shows or hides "Powered by SuperBaileys", at sign-in and in the menu, and the line at the bottom of the page that
+invites each person to star the project on GitHub. The line goes away for good when the person answers it.
 
 The categories of a workspace show one workspace at a time, picked at the top. In People, who manages several can also pick
 **All workspaces**.

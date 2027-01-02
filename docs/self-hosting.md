@@ -282,6 +282,10 @@ becomes the default; with several, each workspace gets a copy of its organizatio
 goes to its workspace when it has only one without a domain. The others keep working as before and wait for a choice in
 **Settings → Platform**, where the super-admin gives each to a workspace or stops using it.
 
+**SuperBaileys branding** is apart from those brands and belongs to the installation. It is on by default, also after an update: "Powered by
+SuperBaileys" shows at sign-in and in the menu, on workspaces' domains too, and a line at the bottom of the page invites each person, until they
+answer, to star the project on GitHub. If you offer the panel under your own brand, turn both off in **Settings → Platform → SuperBaileys branding**.
+
 An archived workspace keeps its domain: nobody signs in there and it gets no certificate. To free the
 domain, unarchive the workspace and remove it.
 
