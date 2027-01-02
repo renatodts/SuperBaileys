@@ -18,6 +18,7 @@ export const mode = {
     'Archive the workspaces you do not use, until only one is left. The people of the archived workspaces lose access, but nothing is deleted.',
   unarchiveAWorkspace: 'Unarchive the one you will use.',
   seeWorkspaces: 'See workspaces',
+  changeMode: 'Change mode',
   modeSaved: 'Operation mode saved.',
   couldntLoadTheMode: "Couldn't load the operation mode.",
   useTheDefaultBrand: 'Use the default brand',

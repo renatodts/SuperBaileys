@@ -12,6 +12,7 @@ export const currency = {
   PEN: 'Peruvian sol',
   UYU: 'Uruguayan peso',
   currency: 'Currency',
+  usedFor: 'Used for amounts in sales, the store and bots.',
   zero: '0.00',
   tooHigh: 'The value is too high. Check the numbers.',
   saved: 'Currency saved.',
@@ -19,6 +20,7 @@ export const currency = {
   change: 'Change currency',
   changeAsk:
     'Change the currency from {from} to {to}? Saved amounts keep their numbers and are not converted. Check the amounts written in your bots.',
-  storeOn: 'To change the currency, first turn off the online store in Settings › Sales › Store.',
+  storeOn:
+    'To change the currency, first turn off the online store of each workspace, in Settings › Sales › Store.',
   whoChanged: '{who} changed the currency from {from} to {to}',
 } as const;

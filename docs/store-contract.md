@@ -74,7 +74,7 @@ missing or wrong field makes the whole answer invalid.
 ## Currency
 
 A store sells in one currency, and says it in `GET /info`: `BRL`, `USD`, `EUR`, `GBP`, `CAD`, `AUD`, `CHF`, `MXN`, `ARS`, `COP`, `PEN` or `UYU`.
-It has to be the one chosen for the platform in **Settings → Platform → Currency**, which cannot change while a store is on. Nobody converts.
+It has to be the one chosen for the platform in **Settings → Platform → Installation**, which cannot change while a store is on. Nobody converts.
 
 - With another currency the store cannot be turned on. One that is on is neither read nor sent anything until both are the same, and the
   admin sees why.

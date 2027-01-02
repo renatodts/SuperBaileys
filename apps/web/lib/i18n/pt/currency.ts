@@ -14,6 +14,7 @@ export const currency: Record<keyof typeof en, string> = {
   PEN: 'Sol peruano',
   UYU: 'Peso uruguaio',
   currency: 'Moeda',
+  usedFor: 'Usada nos valores das vendas, da loja e dos bots.',
   zero: '0,00',
   tooHigh: 'Valor muito alto. Confira os números.',
   saved: 'Moeda salva.',
@@ -21,6 +22,7 @@ export const currency: Record<keyof typeof en, string> = {
   change: 'Trocar moeda',
   changeAsk:
     'Trocar a moeda de {from} para {to}? Os valores já salvos mantêm os números e não são convertidos. Confira os valores escritos nos seus bots.',
-  storeOn: 'Para trocar a moeda, antes desligue a loja online em Configurações › Vendas › Loja.',
+  storeOn:
+    'Para trocar a moeda, antes desligue a loja online de cada workspace, em Configurações › Vendas › Loja.',
   whoChanged: '{who} mudou a moeda de {from} para {to}',
 };

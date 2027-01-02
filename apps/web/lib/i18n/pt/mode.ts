@@ -19,6 +19,7 @@ export const mode: Record<keyof typeof en, string> = {
     'Arquive os workspaces que você não usa, até sobrar só um. As pessoas dos workspaces arquivados perdem o acesso, mas nada é apagado.',
   unarchiveAWorkspace: 'Desarquive o que você vai usar.',
   seeWorkspaces: 'Ver workspaces',
+  changeMode: 'Mudar modo',
   modeSaved: 'Modo de operação salvo.',
   couldntLoadTheMode: 'Não foi possível carregar o modo de operação.',
   useTheDefaultBrand: 'Usar a marca padrão',

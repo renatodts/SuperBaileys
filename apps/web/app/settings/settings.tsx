@@ -22,13 +22,12 @@ import { OnceLink, Tabs } from '../ui';
 import { useWorkspaceChoice } from '../workspace-choice';
 import { AiConnections } from './ai-connections';
 import { Brand, Domain } from './brand';
-import { PlatformCurrency } from './currency';
 import { DealFields } from './deal-fields';
 import { DepartmentsAdmin } from './departments';
+import { Installation } from './installation';
 import { KnowledgeSearch } from './knowledge-search';
 import { type OneTimeLink, useHeldLink } from './link-holder';
 import { SettingsDrawer, SettingsMenu } from './menu';
-import { OperationMode } from './mode';
 import {
   InWorkspace,
   SettingsContext,
@@ -41,7 +40,6 @@ import { Pipelines } from './pipelines';
 import { Accounts } from './platform';
 import { PlatformAi } from './platform-ai';
 import { PlatformElsewhere } from './platform-elsewhere';
-import { PlatformPoweredBy } from './powered-by';
 import { PrivacyAdmin } from './privacy';
 import { Conversations, Details, Password } from './profile';
 import { QuickRepliesAdmin } from './quick-replies';
@@ -95,9 +93,7 @@ const TABS: Record<SectionId, Record<string, () => ReactNode>> = {
     workspaces: () => <Workspaces />,
     ai: () => <PlatformAi />,
     audit: () => <PlatformAudit />,
-    mode: () => <OperationMode />,
-    currency: () => <PlatformCurrency />,
-    'powered-by': () => <PlatformPoweredBy />,
+    installation: () => <Installation />,
     elsewhere: () => <PlatformElsewhere />,
   },
 };

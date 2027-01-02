@@ -7,7 +7,8 @@ import { api } from '../../lib/client';
 import { type Currency, isCurrency } from '../../lib/i18n/currency';
 import { currencyOptions, currencySymbol } from '../../lib/money';
 import { useT } from '../i18n';
-import { ConfirmDialog, ErrorLine, Hint, useRunner } from '../ui';
+import { ConfirmDialog, useRunner } from '../ui';
+import { BlockFailed, InstallationBlock } from './installation-block';
 
 interface CurrencyState {
   currency: Currency;
@@ -15,7 +16,7 @@ interface CurrencyState {
   stores: number;
 }
 
-/** Platform › Currency (103-platform-currency criteria 4, 5). */
+/** Platform › Installation: the currency (103-platform-currency criteria 4, 5). */
 export function PlatformCurrency() {
   const tr = useT();
   const router = useRouter();
@@ -23,7 +24,7 @@ export function PlatformCurrency() {
   const [failed, setFailed] = useState(false);
   const [asked, setAsked] = useState<Currency | null>(null);
   const setNotice = useToast('success');
-  const { error, run } = useRunner();
+  const { run } = useRunner('toast');
   const load = useCallback(async () => {
     const r = await api<CurrencyState>('/admin/currency').catch(() => null);
     if (r) setState(r);
@@ -33,22 +34,15 @@ export function PlatformCurrency() {
     void load();
   }, [load]);
 
+  const title = tr('currency.currency');
   if (!state)
     return failed ? (
-      <div className="empty">
-        <p>{tr('currency.couldntLoad')}</p>
-        <button type="button" onClick={() => void load()}>
-          {tr('common.tryAgain')}
-        </button>
-      </div>
+      <BlockFailed title={title} text={tr('currency.couldntLoad')} onRetry={() => void load()} />
     ) : (
       <Skeleton>
-        <section className="ui-card">
-          <div className="currency-pick">
-            {tr('currency.currency')}
-            <Bone kind="field" w="100%" />
-          </div>
-        </section>
+        <InstallationBlock title={title} line={tr('currency.usedFor')}>
+          <Bone kind="field" w="100%" />
+        </InstallationBlock>
       </Skeleton>
     );
 
@@ -66,13 +60,17 @@ export function PlatformCurrency() {
 
   const locked = state.stores > 0;
   return (
-    <section className="ui-card" aria-label={tr('currency.currency')}>
-      <label className="currency-pick">
-        {tr('currency.currency')}
+    <>
+      <InstallationBlock
+        title={title}
+        line={tr(locked ? 'currency.storeOn' : 'currency.usedFor')}
+        lineId="currency-help"
+      >
         <select
+          aria-label={title}
           value={asked ?? state.currency}
           disabled={locked}
-          aria-describedby={locked ? 'currency-help' : undefined}
+          aria-describedby="currency-help"
           onChange={(e) => {
             setNotice(null);
             if (isCurrency(e.target.value)) setAsked(e.target.value);
@@ -84,9 +82,7 @@ export function PlatformCurrency() {
             </option>
           ))}
         </select>
-        {locked && <Hint id="currency-help">{tr('currency.storeOn')}</Hint>}
-      </label>
-      <ErrorLine error={error} />
+      </InstallationBlock>
       {asked && asked !== state.currency && (
         <ConfirmDialog
           label={tr('currency.change')}
@@ -98,6 +94,6 @@ export function PlatformCurrency() {
           onClose={() => setAsked(null)}
         />
       )}
-    </section>
+    </>
   );
 }

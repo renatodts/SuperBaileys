@@ -115,8 +115,7 @@ const SCREENS: [who: string, path: string, heading: RegExp][] = [
   [E2E_SUPER_EMAIL, '/settings/ai?tab=connections&workspace=default', /^New connection$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=ai', /^For the whole platform$/],
   [E2E_SUPER_EMAIL, '/settings/platform?tab=audit', /^What happened$/],
-  [E2E_SUPER_EMAIL, '/settings/platform?tab=currency', /^Currency$/],
-  [E2E_SUPER_EMAIL, '/settings/platform?tab=mode', /^One or more separate workspaces/],
+  [E2E_SUPER_EMAIL, '/settings/platform?tab=installation', /^Currency$/],
 ];
 
 test('every screen opens in English with nothing cut off (14)', async ({ page }) => {
@@ -133,5 +132,9 @@ test('every screen opens in English with nothing cut off (14)', async ({ page })
     await expect(page.getByText(heading).locator('visible=true').first()).toBeVisible();
     await page.waitForLoadState('networkidle');
     await check(page, path);
+    if (path.endsWith('tab=installation')) {
+      await page.getByRole('button', { name: 'Change mode' }).click();
+      await check(page, `${path}, its dialog`);
+    }
   }
 });

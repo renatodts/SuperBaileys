@@ -157,9 +157,7 @@ export function settingsSections(tr: Translate, me: SettingsMe): SettingsSection
           ? [{ id: 'workspaces', label: tr('settings.workspaces') }]
           : []),
         { id: 'ai', label: tr('settings.aiDefaults') },
-        { id: 'mode', label: tr('mode.operationMode') },
-        { id: 'currency', label: tr('currency.currency') },
-        { id: 'powered-by', label: tr('settings.poweredByTab') },
+        { id: 'installation', label: tr('settings.installation') },
         { id: 'audit', label: tr('common.audit') },
       ],
     });
@@ -232,8 +230,13 @@ const SECTION_IDS: readonly string[] = [
 ];
 export const isSection = (id: string): id is SectionId => SECTION_IDS.includes(id);
 
-/** The names tabs had in links people kept (124-departments criterion 8). */
-const OLD_TABS: Record<string, string> = { queues: 'departments' };
+/** The names tabs had in links people kept (124-departments criterion 8, 136-installation-tab criterion 2). */
+const OLD_TABS: Record<string, string> = {
+  queues: 'departments',
+  mode: 'installation',
+  currency: 'installation',
+  'powered-by': 'installation',
+};
 const tabNow = (id: string) => (Object.hasOwn(OLD_TABS, id) ? (OLD_TABS[id] as string) : id);
 
 /** The tab to open: the one asked for, or the first. */

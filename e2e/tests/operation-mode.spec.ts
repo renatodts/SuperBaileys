@@ -87,7 +87,14 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
     await send('post', `/admin/workspaces/${mine.id}/archive`);
   };
 
+  // the tab it had: the link still opens where it is now (136-installation-tab criterion 2)
   await page.goto('/settings/platform?tab=mode');
+  await expect(page).toHaveURL(/tab=installation/);
+  await expect(main.getByRole('combobox', { name: 'Moeda' })).toBeVisible();
+  await expect(main.getByRole('switch', { name: 'Marca SuperBaileys' })).toBeVisible();
+  await shot(page, 'installation');
+  const change = page.getByRole('button', { name: 'Mudar modo' });
+  await change.click();
   const personal = page.getByRole('radio', { name: 'Pessoal' });
   await expect(page.getByRole('radio', { name: 'Workspaces' })).toBeChecked();
   await expect(main.getByText(/Precisa de um só workspace ativo\. Hoje são \d+\./)).toBeVisible();
@@ -105,10 +112,26 @@ test('each mode shows only what it has (criteria 8 to 12)', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'Novo workspace' })).toBeVisible();
 
   for (const w of others) await send('post', `/admin/workspaces/${w.id}/archive`);
-  await page.goto('/settings/platform?tab=mode');
+  await page.goto('/settings/platform?tab=installation');
+  await change.click();
   await personal.check();
+  await shot(page, 'picked');
+  // left without saving, it opens again with the one in use (136-installation-tab criterion 4)
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await change.click();
+  await expect(page.getByRole('radio', { name: 'Workspaces' })).toBeChecked();
+  await personal.check();
+  // refused, it stays open and says why
+  await page.route('**/api/admin/mode', (r) =>
+    r.request().method() === 'PUT' ? r.fulfill({ status: 500, json: {} }) : r.fallback(),
+  );
+  await save.click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+  await page.unroute('**/api/admin/mode');
   await save.click();
   await expect(toastSaying(page, 'Modo de operação salvo.')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(main.getByRole('region', { name: 'Modo de operação' })).toContainText('Pessoal');
   await expect(tabs.filter({ hasText: /^Workspaces$/ })).toHaveCount(0);
   await shot(page, 'personal');
   await page.goto('/settings/workspace');
@@ -162,11 +185,12 @@ test('on a phone every press on a blocked mode brings its reason into view @phon
     headers,
     data: { email: E2E_SUPER_EMAIL, password: E2E_PASSWORD },
   });
-  await page.goto('/settings/platform?tab=mode');
+  await page.goto('/settings/platform?tab=installation');
+  await page.getByRole('button', { name: 'Mudar modo' }).click();
   const personal = page.getByRole('radio', { name: 'Pessoal' });
   const help = page.locator('.mode-help');
   for (let press = 0; press < 2; press++) {
-    await page.locator('.settings-tabs').scrollIntoViewIfNeeded();
+    await page.locator('.modal-head').scrollIntoViewIfNeeded();
     await personal.click({ force: true });
     await expect(help).toBeInViewport({ ratio: 1 });
   }
